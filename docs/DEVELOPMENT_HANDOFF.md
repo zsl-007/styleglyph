@@ -1,6 +1,6 @@
 # Development handoff
 
-Last verified baseline: `100166efe096f01a0cd2e21c2c8bafe15481b675` on `feature/conditional-generation`.
+Last verified baseline: `396246086c4c1fddd16a13df562a2f85e5d4d81a` on `feature/conditional-generation` (2026-12-22).
 This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
 
 ## 1. Product scope and current truth
@@ -13,14 +13,15 @@ Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This p
 
 ## 2. Verified baseline
 
-At commit `100166efe096f01a0cd2e21c2c8bafe15481b675`:
+At commit `396246086c4c1fddd16a13df562a2f85e5d4d81a`:
 
-- GitHub Actions `tests` run `50984598304`: completed, success.
-- `optional-ml-smoke` run `50984598189`: completed, success.
-- `container-smoke` run `50984598125`: completed, success.
-- The ML evaluation path records training-manifest provenance and rejects evaluation manifests that reuse training source IDs.
+- GitHub Actions `tests` run `50985362612`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
+- `optional-ml-smoke` run `50985362613`: completed, success (CPU PyTorch conditional model and training pipeline smoke).
+- `container-smoke` run `50985362563`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health).
+- API validation covers upload type/size, generation parameter validation, missing checkpoint behavior, marked output/audit pairing and cleanup of its own test artifacts.
+- Output retention is dry-run by default, only removes aged preview PNGs with a companion audit JSON, and never deletes audit JSON.
 
-These are CI results, not target GPU or real-design quality acceptance.
+These results satisfy the repository's **engineering-candidate** software/CI gate. They are not target GPU or real-design quality acceptance.
 
 ## 3. Repository map
 
@@ -85,14 +86,20 @@ See `README.md`, `ml/README.md`, `docs/API_SMOKE.md`, `docs/OUTPUT_RETENTION.md`
 
 ## 6. Prioritized backlog
 
-### P0 — finish software/release engineering without external data
+### P0 — engineering candidate status and remaining deployment work
 
-1. Re-check all CI workflows on the current HEAD after each code batch.
-2. Review API input validation, upload size/type limits, path handling, exception responses and generated-file lifecycle.
-3. Retention utility is implemented and tested; deployment owners must choose and schedule an appropriate retention period.
-4. Reproducible API smoke entry point is implemented; run it locally with a licensed font before deployment.
-5. Review docs and sample environment configuration against the actual code. Keep a changelog for externally visible changes.
-6. Keep the agent handoff, acceptance matrix and known limitations current.
+Completed and CI-verified at the baseline above:
+1. Python 3.11/3.12 full test matrix and documented API smoke command.
+2. Upload type/size checks, API parameter validation, marked output/audit pairing and test-artifact cleanup.
+3. CPU PyTorch model/training/inference smoke path.
+4. Base Docker build/health plus network-disabled offline CPU PyTorch image build/health.
+5. Dry-run-first preview retention utility and current operator/agent/release documentation.
+
+Still required at deployment time:
+1. Run the API smoke suite on the actual operator workstation with the intended licensed font and environment.
+2. Choose, schedule and monitor the output retention policy; the utility is intentionally not scheduled automatically.
+3. Configure authentication/authorization at the deployment boundary before any network access beyond a trusted local machine.
+4. Verify backup, disk capacity and permissions for outputs/audit records and externally mounted model checkpoints.
 
 ### P1 — needs owner-provided authorized assets
 
