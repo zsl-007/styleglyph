@@ -14,6 +14,12 @@ class ApiIntegrationTests(unittest.TestCase):
         self.image_bytes=stream.getvalue()
     def upload(self):
         return {"image":("sample.png",self.image_bytes,"image/png")}
+    def test_home_exposes_optional_neural_generation_control(self):
+        response=self.client.get("/")
+        self.assertEqual(response.status_code,200)
+        self.assertIn("运行本地实验模型",response.text)
+        self.assertIn("/api/generate",response.text)
+
     def test_health(self):
         response=self.client.get("/api/health")
         self.assertEqual(response.status_code,200)
