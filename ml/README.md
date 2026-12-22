@@ -25,12 +25,12 @@ Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
 
 ## Train with a held-out split
 
-    python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --device auto
+    python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --base-channels 32 --device auto
 
 Training uses a deterministic 90/10 train/validation split and saves the best
 validation checkpoint plus a JSON loss history. Inputs must have dimensions divisible
 by four. For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then
-measure peak VRAM. CPU training works but may be slow. Synthetic validation loss does
+measure peak VRAM. For a smaller CPU smoke run, try `--base-channels 8 --size 64 --count 32`; CPU training remains much slower than GPU training. Synthetic validation loss does
 not establish visual quality on real lettering.
 
 ## Offline inference

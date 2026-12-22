@@ -22,7 +22,7 @@ def _loss(model, loader, device, loss_fn):
             total+=float(((prediction-target).abs()*(0.15+0.85*mask)).mean())
     return total/max(len(loader),1)
 
-def train(manifest,output,epochs=20,batch_size=8,learning_rate=2e-4,device="auto",validation_fraction=0.1):
+def train(manifest,output,epochs=20,batch_size=8,learning_rate=2e-4,device="auto",validation_fraction=0.1,base_channels=32):
     if epochs<1 or batch_size<1: raise ValueError("epochs and batch_size must be positive")
     if not 0<validation_fraction<0.5: raise ValueError("validation_fraction must be between 0 and 0.5")
     selected=("cuda" if torch.cuda.is_available() else "cpu") if device=="auto" else device
@@ -34,7 +34,7 @@ def train(manifest,output,epochs=20,batch_size=8,learning_rate=2e-4,device="auto
     train_set,val_set=random_split(dataset,[train_count,val_count],generator=torch.Generator().manual_seed(2026))
     train_loader=DataLoader(train_set,batch_size=batch_size,shuffle=True,num_workers=0)
     val_loader=DataLoader(val_set,batch_size=batch_size,shuffle=False,num_workers=0)
-    model=StyleGlyphNet().to(selected)
+    model=StyleGlyphNet(base_channels=base_channels).to(selected)
     optimizer=torch.optim.AdamW(model.parameters(),lr=learning_rate)
     loss_fn=nn.L1Loss()
     history=[]; best_val=float("inf"); best_state=None
@@ -55,7 +55,7 @@ def train(manifest,output,epochs=20,batch_size=8,learning_rate=2e-4,device="auto
     model.load_state_dict(best_state)
     destination=Path(output); destination.parent.mkdir(parents=True,exist_ok=True)
     torch.save({"schema":"styleglyph.checkpoint.v1","model":model.state_dict(),
-        "model_config":{"base_channels":32},"training":{"epochs":epochs,"batch_size":batch_size,
+        "model_config":{"base_channels":base_channels},"training":{"epochs":epochs,"batch_size":batch_size,
         "learning_rate":learning_rate,"device":selected,"samples":len(dataset),
         "train_samples":train_count,"validation_samples":val_count,"history":history,
         "best_validation_loss":best_val},"status":"trained_experimental_checkpoint"},destination)
@@ -71,6 +71,7 @@ def main():
     p.add_argument("--manifest",required=True); p.add_argument("--output",default="checkpoints/styleglyph-experimental.pt")
     p.add_argument("--epochs",type=int,default=20); p.add_argument("--batch-size",type=int,default=8)
     p.add_argument("--learning-rate",type=float,default=2e-4); p.add_argument("--validation-fraction",type=float,default=0.1)
+    p.add_argument("--base-channels",type=int,default=32)
     p.add_argument("--device",choices=("auto","cpu","cuda"),default="auto"); a=p.parse_args()
-    print(f"Saved experimental checkpoint: {train(a.manifest,a.output,a.epochs,a.batch_size,a.learning_rate,a.device,a.validation_fraction)}")
+    print(f"Saved experimental checkpoint: {train(a.manifest,a.output,a.epochs,a.batch_size,a.learning_rate,a.device,a.validation_fraction,a.base_channels)}")
 if __name__=="__main__": main()

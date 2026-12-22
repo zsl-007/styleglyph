@@ -28,7 +28,7 @@ class ConditionalPipelineTests(unittest.TestCase):
             self.skipTest("No test font is installed on this runner")
         with tempfile.TemporaryDirectory() as tmp:
             manifest=generate_dataset(Path(tmp)/"data",[str(font_path)],count=5,size=64,seed=11)
-            checkpoint=train(str(manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu")
+            checkpoint=train(str(manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu",base_channels=8)
             self.assertTrue(checkpoint.is_file())
             self.assertTrue(checkpoint.with_suffix(".pt.json").is_file())
             model=load_generator(checkpoint,device="cpu")
