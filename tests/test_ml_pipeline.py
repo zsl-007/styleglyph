@@ -81,7 +81,7 @@ class ConditionalPipelineTests(unittest.TestCase):
             heldout_records=[json.loads(line) for line in heldout_manifest.read_text(encoding="utf-8").splitlines()]
             heldout_records[0]["source_id"]=records[0]["source_id"]
             overlap_manifest=heldout_manifest.parent/"overlap.jsonl"
-            overlap_manifest.write_text("".join(json.dumps(row)+"\\n" for row in heldout_records),encoding="utf-8")
+            overlap_manifest.write_text("".join(json.dumps(row)+"\n" for row in heldout_records),encoding="utf-8")
             with self.assertRaisesRegex(ValueError,"overlaps training data"):
                 evaluate(checkpoint,str(overlap_manifest),device="cpu",batch_size=2)
             metrics=evaluate(checkpoint,str(heldout_manifest),device="cpu",batch_size=2)
