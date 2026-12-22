@@ -1,4 +1,5 @@
 import json, tempfile, unittest
+from unittest.mock import patch
 from pathlib import Path
 from PIL import Image
 from core.provenance import stamp_sample, write_audit_record, verify_sample_stamp
@@ -35,5 +36,16 @@ class ProvenanceTests(unittest.TestCase):
    output=Path(tmp)/"plain.png"; Image.new("RGB",(640,360),"white").save(output)
    with self.assertRaises(ValueError):
     write_audit_record(Path(tmp)/"audit.json",source_sha256="x",output_path=output,operation="test")
+
+ def test_audit_write_failure_preserves_previous_record_and_cleans_temp(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   output=Path(tmp)/"sample.png"; audit=Path(tmp)/"audit.json"
+   stamp_sample(Image.new("RGB",(640,360),"white")).save(output)
+   audit.write_text('{"previous": true}',encoding="utf-8")
+   with patch.object(Path,"write_text",side_effect=OSError("simulated write failure")):
+    with self.assertRaises(OSError):
+     write_audit_record(audit,source_sha256="source-hash",output_path=output,operation="marked_design_preview")
+   self.assertEqual(audit.read_text(encoding="utf-8"),'{"previous": true}')
+   self.assertEqual(list(Path(tmp).glob(".audit.json.*.tmp")),[])
 
 if __name__=="__main__": unittest.main()

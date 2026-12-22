@@ -1,6 +1,8 @@
 """Visible sample marking and file-hash audit records."""
 import hashlib
 import json
+import os
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np
@@ -77,5 +79,11 @@ def write_audit_record(path, *, source_sha256, output_path, operation, metadata=
             "operation":operation,"sample_marked":True,"stamp_verified":True,
             "verification":"corner-region red-pixel heuristic; not a cryptographic authenticity claim",
             "metadata": metadata or {}}
-    Path(path).write_text(json.dumps(record,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    audit_path=Path(path)
+    temporary_path=audit_path.with_name(f".{audit_path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary_path.write_text(json.dumps(record,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        os.replace(temporary_path,audit_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
     return record
