@@ -37,7 +37,8 @@ class ApiIntegrationTests(unittest.TestCase):
         response=self.client.post("/api/edit",files=self.upload(),data={"x":20,"y":20,"w":200,"h":80,"new_text":"设计预览"})
         self.assertEqual(response.status_code,200)
         data=response.json()
-        self.assertTrue(data["sample_marked"])\n        self.assertIn("foreground_rgb_euclidean_delta",data["evaluation"])
+        self.assertTrue(data["sample_marked"])
+        self.assertIn("foreground_rgb_euclidean_delta",data["evaluation"])
         audit=Path("static")/"outputs"/data["audit_url"].split("/")[-1]
         self.assertTrue(audit.is_file())
 
