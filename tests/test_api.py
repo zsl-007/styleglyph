@@ -33,6 +33,14 @@ class ApiIntegrationTests(unittest.TestCase):
         response=self.client.post("/api/layout",data={"text":"样稿测试","box_width":200,"box_height":80})
         self.assertEqual(response.status_code,200)
         self.assertTrue(response.json()["fits"])
+    def test_generate_requires_local_checkpoint(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"STYLEGLYPH_CHECKPOINT": ""}):
+            response=self.client.post("/api/generate",files=self.upload(),data={"target_text":"A","size":128})
+        self.assertEqual(response.status_code,503)
+        self.assertIn("checkpoint",response.json()["detail"].lower())
+
     def test_edit_export_is_marked_and_audited(self):
         response=self.client.post("/api/edit",files=self.upload(),data={"x":20,"y":20,"w":200,"h":80,"new_text":"设计预览"})
         self.assertEqual(response.status_code,200)

@@ -105,6 +105,63 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview")
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"evaluation":evaluation,"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
+
+@app.post("/api/generate")
+async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size:int=Form(128)):
+    """Run an optional local checkpoint and always return a marked/audited sample."""
+    text=target_text.strip()
+    if not text or len(text)>32:
+        raise HTTPException(status_code=422,detail="Target text must contain 1-32 characters.")
+    if size not in (128,256):
+        raise HTTPException(status_code=422,detail="Generation size must be 128 or 256.")
+    checkpoint_value=os.environ.get("STYLEGLYPH_CHECKPOINT","").strip()
+    if not checkpoint_value:
+        raise HTTPException(status_code=503,detail="No local model checkpoint configured. Set STYLEGLYPH_CHECKPOINT after training.")
+    checkpoint=Path(checkpoint_value)
+    if not checkpoint.is_file():
+        raise HTTPException(status_code=503,detail="Configured model checkpoint does not exist.")
+    source,raw=await read_image(image)
+    font_path=find_font()
+    try:
+        fit=measure_text_fit(text,font_path,size,size)
+    except ValueError as exc:
+        raise HTTPException(status_code=422,detail=str(exc))
+    font=ImageFont.truetype(font_path,fit.font_size)
+    glyph=Image.new("L",(size,size),0)
+    draw=ImageDraw.Draw(glyph)
+    bounds=draw.textbbox((0,0),text,font=font)
+    tw,th=bounds[2]-bounds[0],bounds[3]-bounds[1]
+    draw.text(((size-tw)/2-bounds[0],(size-th)/2-bounds[1]),text,font=font,fill=255)
+    if fit.horizontal_scale<0.999:
+        scaled=glyph.resize((max(1,int(size*fit.horizontal_scale)),size),Image.Resampling.LANCZOS)
+        glyph=Image.new("L",(size,size),0)
+        glyph.paste(scaled,((size-scaled.width)//2,0))
+    try:
+        import torch
+        from ml.inference import load_generator,render
+        device="cuda" if torch.cuda.is_available() else "cpu"
+        generator=load_generator(checkpoint,device=device)
+        style_array=np.asarray(source.resize((size,size),Image.Resampling.LANCZOS),dtype=np.float32)/255.0
+        mask_array=np.asarray(glyph,dtype=np.float32)/255.0
+        style_tensor=torch.from_numpy(np.transpose(style_array,(2,0,1))).unsqueeze(0).to(device)
+        mask_tensor=torch.from_numpy(mask_array[None,None,:,:]).to(device)
+        output=render(generator,style_tensor,mask_tensor).squeeze(0).cpu().numpy()
+    except (ImportError,RuntimeError,ValueError,KeyError,OSError) as exc:
+        raise HTTPException(status_code=503,detail="Local model could not be loaded or executed: "+str(exc))
+    generated=np.uint8(np.clip(np.transpose(output,(1,2,0))*255.0,0,255))
+    preview=Image.fromarray(generated,"RGB").convert("RGBA")
+    marked=stamp_sample(preview)
+    uid=uuid.uuid4().hex[:12]
+    output_path=OUTPUTS/(uid+"_generated_sample.png")
+    audit_path=OUTPUTS/(uid+"_audit.json")
+    marked.save(output_path,format="PNG")
+    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),
+                       output_path=output_path,operation="neural_marked_design_preview")
+    return JSONResponse({"output_url":"/static/outputs/"+output_path.name,
+        "audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,
+        "model":"local experimental checkpoint","device":device,
+        "note":"Experimental generated crop; visible SAMPLE mark and audit record are retained."})
+
 HTML_PAGE = r"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
 <title>StyleGlyph · 设计样稿分析</title><style>
