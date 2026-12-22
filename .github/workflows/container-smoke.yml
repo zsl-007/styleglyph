@@ -1,0 +1,29 @@
+name: container-smoke
+on:
+  push:
+    branches: [feature/conditional-generation]
+  pull_request:
+    branches: [master]
+jobs:
+  docker-build-and-health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build base application image
+        run: docker build --pull=false -t styleglyph:smoke .
+      - name: Start container and verify health
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name styleglyph-smoke -p 8000:8000 styleglyph:smoke
+          cleanup() { docker logs styleglyph-smoke || true; docker rm -f styleglyph-smoke || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health > health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python -c "import json; d=json.load(open('health.json')); assert d['status']=='ok'; assert d['purpose']=='marked design previews'"
+          test "$(docker exec styleglyph-smoke id -u)" != "0"
+          curl --fail --silent http://127.0.0.1:8000/ | grep -q 'SAMPLE'
