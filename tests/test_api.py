@@ -23,7 +23,9 @@ class ApiIntegrationTests(unittest.TestCase):
     def test_health(self):
         response=self.client.get("/api/health")
         self.assertEqual(response.status_code,200)
-        self.assertEqual(response.json()["runtime"],"cpu")
+        self.assertIn(response.json()["runtime"],("cpu","cuda"))
+        self.assertIn("model_ready",response.json())
+        self.assertFalse(response.json()["checkpoint_available"])
     def test_analyze_endpoint(self):
         response=self.client.post("/api/analyze",files=self.upload(),data={"x":20,"y":20,"w":200,"h":80})
         self.assertEqual(response.status_code,200)

@@ -33,3 +33,9 @@ The visible-mark detector is heuristic, not proof of authenticity. SHA-256 recor
 ## Test coverage
 
 Synthetic regression tests cover feature extraction, glyph structure, visible marking, audit rejection, preview diagnostics and synthetic dataset generation. They do not replace acceptance testing on representative authorized design assets.
+
+## Deployment notes
+
+The included `Dockerfile` builds the base web application and its non-PyTorch dependencies. It does not bundle PyTorch, CUDA, a trained checkpoint, fonts, or user datasets. For neural generation, install a PyTorch wheel that matches the target host/driver using the official PyTorch installation selector, then set `STYLEGLYPH_CHECKPOINT` to a locally trained checkpoint. The application is offline at inference time; package installation and model/data preparation must be staged beforehand. `/api/health` reports runtime, PyTorch availability, checkpoint availability, and whether the neural path is ready. A successful health response alone does not mean model quality has been accepted.
+
+For an offline host, on a connected machine with the same OS, Python version, and CPU/CUDA target, download the base dependencies and the selected PyTorch wheel into a wheelhouse, transfer that directory through your approved process, then install with `python -m pip install --no-index --find-links wheelhouse -r requirements.txt` and the matching local PyTorch wheel. Do not mix CPU and CUDA wheels. Keep checkpoints and authorized data outside the source repository.

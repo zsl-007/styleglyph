@@ -49,7 +49,21 @@ async def read_image(upload:UploadFile):
 def index(): return HTML_PAGE
 
 @app.get("/api/health")
-def health(): return {"status":"ok","runtime":"cpu","purpose":"marked design previews"}
+def health():
+    checkpoint_value=os.environ.get("STYLEGLYPH_CHECKPOINT","").strip()
+    checkpoint=Path(checkpoint_value) if checkpoint_value else None
+    try:
+        import torch
+        torch_available=True
+        runtime="cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        torch_available=False
+        runtime="cpu"
+    checkpoint_available=bool(checkpoint and checkpoint.is_file())
+    return {"status":"ok","runtime":runtime,"torch_available":torch_available,
+            "checkpoint_configured":checkpoint is not None,"checkpoint_available":checkpoint_available,
+            "model_ready":torch_available and checkpoint_available,
+            "purpose":"marked design previews"}
 
 @app.post("/api/analyze")
 async def api_analyze(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:int=Form(...),h:int=Form(...)):
