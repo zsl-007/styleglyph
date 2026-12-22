@@ -63,7 +63,7 @@ def prepare_pairs(csv_path: str | Path, output_dir: str | Path, size: int = 128)
     if not records:
         raise ValueError("CSV contains no authorized paired samples")
     manifest = root / "manifest.jsonl"
-    manifest.write_text("".join(json.dumps(item, ensure_ascii=False) + "\\n" for item in records), encoding="utf-8")
+    manifest.write_text("".join(json.dumps(item, ensure_ascii=False) + "\n" for item in records), encoding="utf-8")
     return manifest
 
 
