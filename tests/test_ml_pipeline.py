@@ -2,13 +2,14 @@ import tempfile
 import unittest
 import io
 import os
+import json
 from pathlib import Path
 from unittest.mock import patch
 try:
     import torch
     from PIL import Image, ImageFont
     from ml.synthetic_data import generate_dataset
-    from ml.train import train
+    from ml.train import train, grouped_split_indices
     from ml.inference import load_generator, render
     from ml.evaluate import evaluate
 except ImportError:
@@ -26,15 +27,41 @@ def find_test_font():
 
 @unittest.skipIf(torch is None,"optional PyTorch dependency is not installed")
 class ConditionalPipelineTests(unittest.TestCase):
+    def test_grouped_split_keeps_sources_disjoint_and_deterministic(self):
+        records = [
+            {"file": "a1.npz", "source_id": "source-a"},
+            {"file": "a2.npz", "source_id": "source-a"},
+            {"file": "b1.npz", "source_id": "source-b"},
+            {"file": "c1.npz", "source_id": "source-c"},
+            {"file": "d1.npz", "source_id": "source-d"},
+        ]
+        train_ids, val_ids = grouped_split_indices(records, 0.25)
+        self.assertEqual((train_ids, val_ids), grouped_split_indices(records, 0.25))
+        train_sources = {records[i]["source_id"] for i in train_ids}
+        val_sources = {records[i]["source_id"] for i in val_ids}
+        self.assertTrue(train_sources.isdisjoint(val_sources))
+        self.assertEqual(set(train_ids) | set(val_ids), set(range(len(records))))
+
+    def test_training_rejects_single_source_group(self):
+        with self.assertRaisesRegex(ValueError, "distinct source_id"):
+            grouped_split_indices([{"file": "a", "source_id": "same"},
+                                   {"file": "b", "source_id": "same"}])
+
     def test_synthetic_train_checkpoint_and_offline_inference(self):
         font_path=find_test_font()
         if font_path is None:
             self.skipTest("No test font is installed on this runner")
         with tempfile.TemporaryDirectory() as tmp:
             manifest=generate_dataset(Path(tmp)/"data",[str(font_path)],count=5,size=64,seed=11)
+            records=[json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len({r["source_id"] for r in records}),5)
             checkpoint=train(str(manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu",base_channels=8)
             self.assertTrue(checkpoint.is_file())
             self.assertTrue(checkpoint.with_suffix(".pt.json").is_file())
+            report=json.loads(checkpoint.with_suffix(".pt.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["split_strategy"],"source_id_group_holdout")
+            self.assertGreater(report["train_source_groups"],0)
+            self.assertGreater(report["validation_source_groups"],0)
             model=load_generator(checkpoint,device="cpu")
             with torch.inference_mode():
                 result=render(model,torch.rand(1,3,64,64),torch.rand(1,1,64,64))

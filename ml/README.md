@@ -1,7 +1,7 @@
 # Experimental conditional generator
 
 This optional module provides a trainable architecture and offline checkpoint loader.
-It contains **no pretrained weights**. The web preview endpoint can load a local checkpoint and uses the selected image region as its style-reference crop when a region is selected; otherwise it uses the full uploaded image.
+It contains **no pretrained weights**. The web preview endpoint can load a local checkpoint and uses the selected image region as its style-reference crop when a region is selected; otherwise it uses the full image.
 Do not call it a trained or production-ready style-transfer system until an authorized
 dataset has been trained and held-out visual evaluation passes.
 
@@ -35,11 +35,9 @@ Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
 
     python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --base-channels 32 --device auto
 
-Training uses a deterministic 90/10 train/validation split and saves the best
-validation checkpoint plus a JSON loss history. Inputs must have dimensions divisible
-by four. For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then
-measure peak VRAM. For a smaller CPU smoke run, try `--base-channels 8 --size 64 --count 32`; CPU training remains much slower than GPU training. Synthetic validation loss does
-not establish visual quality on real lettering.
+Training now splits by `source_id` groups, not individual rows, so samples from one source cannot appear in both train and validation subsets. Each synthetic record receives a distinct generated source ID; real-data CSV rows should share a source ID when they originate from the same underlying design. At least two distinct source groups are required. The split is deterministic. Training saves the best source-group validation checkpoint and a JSON loss history.
+
+Inputs must have dimensions divisible by four. For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then measure peak VRAM. For a smaller CPU smoke run, try `--base-channels 8 --size 64 --count 32`; CPU training remains much slower than GPU training. Synthetic validation loss does not establish visual quality on real lettering.
 
 ## Offline inference
 
@@ -47,9 +45,7 @@ not establish visual quality on real lettering.
     model = load_generator("checkpoints/styleglyph.pt", device="cuda")
     result = render(model, style_rgb_tensor, glyph_mask_tensor)
 
-Inputs are normalized float tensors [B,3,H,W] and [B,1,H,W]. The generated crop must
-be incorporated only into an authorized design preview with the visible SAMPLE mark
-and audit record retained.
+Inputs are normalized float tensors [B,3,H,W] and [B,1,H,W]. The generated crop must be incorporated only into an authorized design preview with the visible SAMPLE mark and audit record retained.
 
 ## Profile deployment resources
 
@@ -57,9 +53,7 @@ After training a checkpoint, measure the target host rather than assuming a batc
 
     python -m ml.benchmark --checkpoint checkpoints/styleglyph.pt --device cuda --sizes 128 256 --batches 1 2 4 8 --iterations 5
 
-The report records latency, throughput and peak allocated CUDA memory for each
-configuration. Use the actual target GPU and leave headroom for the application,
-driver and other processes. CPU mode is available for functional smoke checks.
+The report records latency, throughput and peak allocated CUDA memory for each configuration. Use the actual target GPU and leave headroom for the application, driver and other processes. CPU mode is available for functional smoke checks.
 
 ## Evaluate on a separate held-out set
 
@@ -67,9 +61,7 @@ Keep a separate manifest that was not used for training and run:
 
     python -m ml.evaluate --checkpoint checkpoints/styleglyph.pt --manifest data/held-out/manifest.jsonl --device cuda --output evaluation-report.json
 
-The report includes pixel MAE, foreground/background MAE and PSNR. These are diagnostic
-pixel metrics, not perceptual style similarity scores. Review generated samples visually
-on representative authorized designs before considering a model usable.
+The report includes pixel MAE, foreground/background MAE and PSNR. These are diagnostic pixel metrics, not perceptual style similarity scores. Review generated samples visually on representative authorized designs before considering a model usable.
 
 ## Web preview style reference
 

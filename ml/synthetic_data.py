@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 import random
 import string
-
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -50,10 +49,9 @@ def _render_pair(text: str, reference: str, font_path: str, size: int,
     target_mask = _text_mask(text, font, size)
     reference_mask = _text_mask(reference, font, size)
     bg = _background(size, background, rng)
-    # A shared procedural texture style is applied to reference and target glyphs.
     texture_rng = np.random.default_rng(seed + 7919)
-    texture = np.empty((size, size, 3), dtype=np.float32)
     grain = texture_rng.normal(0, 5.0, (size, size, 1))
+    texture = np.empty((size, size, 3), dtype=np.float32)
     for channel, value in enumerate(foreground):
         texture[:, :, channel] = value + grain[:, :, 0]
     texture = np.uint8(np.clip(texture, 0, 255))
@@ -97,7 +95,8 @@ def generate_dataset(output_dir: str | Path, font_paths: list[str], count: int =
         destination.parent.mkdir(parents=True, exist_ok=True)
         np.savez_compressed(destination, style_rgb=style, glyph_mask=mask, target_rgb=target)
         records.append({"file": relative.as_posix(), "authorization": True,
-                        "source_id": "synthetic-generated", "font_file": Path(font).name,
+                        "source_id": f"synthetic-{seed + index:08d}",
+                        "source_type": "synthetic_generated", "font_file": Path(font).name,
                         "target_text": target_text, "reference_text": reference_text})
     manifest = root / "manifest.jsonl"
     manifest.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in records),
