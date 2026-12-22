@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
@@ -16,6 +16,7 @@ def prepare_pairs(csv_path: str | Path, output_dir: str | Path, size: int = 128)
     source_csv = Path(csv_path).resolve()
     if size < 64 or size % 4:
         raise ValueError("size must be at least 64 and divisible by 4")
+    source_root = source_csv.parent.resolve()
     root = Path(output_dir).resolve()
     root.mkdir(parents=True, exist_ok=True)
     records = []
@@ -30,10 +31,19 @@ def prepare_pairs(csv_path: str | Path, output_dir: str | Path, size: int = 128)
             source_id = str(row.get("source_id", "")).strip()
             if not source_id:
                 raise ValueError(f"CSV line {line_no} must provide a non-empty source_id for leakage-safe validation")
-            paths = [source_csv.parent / str(row[key]).strip() for key in ("style_image", "glyph_mask", "target_image")]
-            if any(not p.is_file() for p in paths):
-                missing = next(p for p in paths if not p.is_file())
-                raise FileNotFoundError(f"CSV line {line_no}: file not found: {missing}")
+            paths = []
+            for key in ("style_image", "glyph_mask", "target_image"):
+                raw_path = str(row.get(key) or "").strip()
+                candidate = Path(raw_path)
+                windows_candidate = PureWindowsPath(raw_path)
+                if not raw_path or candidate.is_absolute() or windows_candidate.is_absolute() or windows_candidate.drive:
+                    raise ValueError(f"CSV line {line_no}: {key} must be a relative path inside the CSV directory")
+                resolved = (source_root / candidate).resolve()
+                if source_root not in resolved.parents:
+                    raise ValueError(f"CSV line {line_no}: {key} resolves outside the CSV directory")
+                if not resolved.is_file():
+                    raise FileNotFoundError(f"CSV line {line_no}: file not found: {resolved}")
+                paths.append(resolved)
             try:
                 with Image.open(paths[0]) as im:
                     style = im.convert("RGB")

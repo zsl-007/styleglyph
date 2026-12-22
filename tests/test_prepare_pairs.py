@@ -57,6 +57,38 @@ class PreparePairsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dimensions must match"):
                 prepare_pairs(root / "pairs.csv", root / "out", size=64)
 
+
+    def test_rejects_input_path_outside_csv_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "dataset"
+            outside = Path(tmp) / "outside.png"
+            root.mkdir()
+            self._fixture(root)
+            Image.new("RGB", (80, 60), (1, 2, 3)).save(outside)
+            csv_path = root / "pairs.csv"
+            rows = list(csv.DictReader(csv_path.open(encoding="utf-8")))
+            rows[0]["style_image"] = "../outside.png"
+            with csv_path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, "outside the CSV directory"):
+                prepare_pairs(csv_path, root / "out", size=64)
+
+    def test_rejects_absolute_input_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fixture(root)
+            csv_path = root / "pairs.csv"
+            rows = list(csv.DictReader(csv_path.open(encoding="utf-8")))
+            rows[0]["style_image"] = str((root / "style.png").resolve())
+            with csv_path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=rows[0].keys())
+                writer.writeheader()
+                writer.writerows(rows)
+            with self.assertRaisesRegex(ValueError, "must be a relative path"):
+                prepare_pairs(csv_path, root / "out", size=64)
+
     def test_rejects_invalid_size(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
