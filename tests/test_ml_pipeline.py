@@ -1,9 +1,12 @@
 import tempfile
 import unittest
+import io
+import os
 from pathlib import Path
+from unittest.mock import patch
 try:
     import torch
-    from PIL import ImageFont
+    from PIL import Image, ImageFont
     from ml.synthetic_data import generate_dataset
     from ml.train import train
     from ml.inference import load_generator, render
@@ -39,5 +42,18 @@ class ConditionalPipelineTests(unittest.TestCase):
             metrics=evaluate(checkpoint,str(manifest),device="cpu",batch_size=2)
             self.assertEqual(metrics["samples"],5)
             self.assertGreaterEqual(metrics["mae"],0)
+            from fastapi.testclient import TestClient
+            from app import app
+            image=Image.new("RGB",(96,96),"white")
+            stream=io.BytesIO()
+            image.save(stream,format="PNG")
+            with patch.dict(os.environ,{"STYLEGLYPH_CHECKPOINT":str(checkpoint)}):
+                response=TestClient(app).post("/api/generate",
+                    files={"image":("style.png",stream.getvalue(),"image/png")},
+                    data={"target_text":"A","size":128})
+            self.assertEqual(response.status_code,200,response.text)
+            self.assertTrue(response.json()["sample_marked"])
+            audit_path=Path("static")/"outputs"/response.json()["audit_url"].split("/")[-1]
+            self.assertTrue(audit_path.is_file())
 
 if __name__=="__main__": unittest.main()
