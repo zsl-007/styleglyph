@@ -87,5 +87,5 @@ def write_audit_record(path, *, source_sha256, output_path, operation, metadata=
         "verification": "corner-region red-pixel heuristic; not a cryptographic authenticity claim",
         "metadata": metadata or {},
     }
-    Path(path).write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    Path(path).write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return record
