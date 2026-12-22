@@ -116,7 +116,7 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     marked=stamp_sample(preview,avoid_box=(x,y,w,h))
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
-    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview")
+    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview",metadata={"target_text":text,"selection":{"x":x,"y":y,"width":w,"height":h},"font_file_sha256":sha256_file(font_path),"pipeline":"pillow_text_plus_opencv_inpaint"})
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"evaluation":evaluation,"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
 
@@ -178,8 +178,11 @@ async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size
     output_path=OUTPUTS/(uid+"_generated_sample.png")
     audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
+    selection={"x":x,"y":y,"width":w,"height":h} if all(v is not None for v in (x,y,w,h)) else None
     write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),
-                       output_path=output_path,operation="neural_marked_design_preview")
+        output_path=output_path,operation="neural_marked_design_preview",metadata={"target_text":text,
+        "output_size":size,"style_reference_selection":selection,"checkpoint_sha256":sha256_file(checkpoint),
+        "font_file_sha256":sha256_file(font_path),"device":device,"model_schema":"styleglyph.checkpoint.v1"})
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,
         "audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,
         "model":"local experimental checkpoint","device":device,
