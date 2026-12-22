@@ -1,0 +1,2 @@
+# Select a CPU or CUDA-specific PyTorch wheel for the host.
+torch>=2.2
