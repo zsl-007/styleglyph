@@ -62,7 +62,8 @@ async def api_structure(image:UploadFile=File(...),x:int=Form(...),y:int=Form(..
     source,_=await read_image(image); x,y,w,h=validate_box(source,x,y,w,h)
     structure=analyze_glyph_structure(np.asarray(source)[y:y+h,x:x+w])
     return JSONResponse({"selection":{"x":x,"y":y,"width":w,"height":h},"structure":structure})
-\n@app.post("/api/layout")
+
+@app.post("/api/layout")
 def api_layout(text:str=Form(...),box_width:int=Form(...),box_height:int=Form(...)):
     text=text.strip()
     if not text: raise HTTPException(status_code=422,detail="Text must not be empty.")
