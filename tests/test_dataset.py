@@ -86,6 +86,18 @@ class PairedDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inside dataset"):
                 dataset[0]
 
+    def test_rejects_unexpected_npz_arrays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            np.savez_compressed(root / "pair.npz",
+                style_rgb=np.zeros((3, 64, 64), dtype=np.float32),
+                glyph_mask=np.zeros((1, 64, 64), dtype=np.float32),
+                target_rgb=np.ones((3, 64, 64), dtype=np.float32),
+                unexpected=np.zeros((1,), dtype=np.float32))
+            dataset = PairedGlyphDataset(self._manifest(root, {"file": "pair.npz", "authorization": True, "source_id": "design-1"}))
+            with self.assertRaisesRegex(ValueError, "exactly the required arrays"):
+                dataset[0]
+
     def test_loads_valid_arrays(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

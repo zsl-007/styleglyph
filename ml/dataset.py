@@ -54,8 +54,8 @@ class PairedGlyphDataset(Dataset):
             raise FileNotFoundError(f"dataset sample not found: {path}")
         with np.load(path, allow_pickle=False) as data:
             required = ("style_rgb", "glyph_mask", "target_rgb")
-            if any(key not in data for key in required):
-                raise ValueError("sample archive is missing required arrays")
+            if set(data.files) != set(required):
+                raise ValueError("sample archive must contain exactly the required arrays")
             arrays = {key: np.asarray(data[key], dtype=np.float32) for key in required}
         style, mask, target = arrays["style_rgb"], arrays["glyph_mask"], arrays["target_rgb"]
         if style.ndim != 3 or style.shape[0] != 3:

@@ -49,6 +49,17 @@ class ConditionalPipelineTests(unittest.TestCase):
             grouped_split_indices([{"file": "a", "source_id": "same"},
                                    {"file": "b", "source_id": "same"}])
 
+    def test_training_rejects_invalid_hyperparameters_before_reading_manifest(self):
+        for kwargs, message in [
+            ({"learning_rate": 0}, "learning_rate"),
+            ({"learning_rate": float("nan")}, "learning_rate"),
+            ({"base_channels": 7}, "base_channels"),
+            ({"validation_fraction": 0.5}, "validation_fraction"),
+        ]:
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, message):
+                    train("missing-manifest.jsonl", "unused.pt", **kwargs)
+
     def test_benchmark_rejects_invalid_parameters_before_loading_checkpoint(self):
         with self.assertRaisesRegex(ValueError,"iterations must be positive"):
             benchmark("not-needed.pt",iterations=0)
