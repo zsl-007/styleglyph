@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — data validation and offline deployment verification
+## Unreleased — reliability and validation hardening
+
+- Added failure cleanup for preview artifact persistence: failed audit creation no longer leaves an unpaired preview image; API regression test covers the failure path.
+- Tightened training argument validation for finite positive learning rate, valid validation fraction and supported base-channel width.
+- Tightened NPZ dataset loading to require exactly the three declared arrays, rejecting unexpected payload entries.
+- Verified `f9764f561c4be536fcdaa2cf71d1d2af26f654c6`: Python 3.11/3.12 tests/API smoke (`50990424004`), CPU ML plus manifest validation (`50990424294`), and base/offline network-disabled Docker build and health (`50990424051`) all passed.
+
+## Previous batch — data validation and offline deployment verification
 
 - Hardened paired-data CSV path handling: reject absolute paths, missing files, traversal and resolved symlink escapes outside the CSV directory.
 - Hardened dataset manifests: require JSON objects with explicit authorization and non-empty source IDs; reject malformed JSONL, absolute/traversal/symlink-escaping paths and invalid NPZ tensor arrays.
