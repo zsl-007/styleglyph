@@ -82,5 +82,12 @@ class ConditionalPipelineTests(unittest.TestCase):
             self.assertTrue(response.json()["sample_marked"])
             audit_path=Path("static")/"outputs"/response.json()["audit_url"].split("/")[-1]
             self.assertTrue(audit_path.is_file())
+            audit=json.loads(audit_path.read_text(encoding="utf-8"))
+            self.assertEqual(audit["operation"],"neural_marked_design_preview")
+            self.assertEqual(audit["metadata"]["target_text"],"A")
+            self.assertEqual(audit["metadata"]["output_size"],128)
+            self.assertEqual(audit["metadata"]["device"],"cpu")
+            self.assertEqual(len(audit["metadata"]["checkpoint_sha256"]),64)
+            self.assertEqual(audit["metadata"]["style_reference_selection"],{"x":8,"y":8,"width":80,"height":80})
 
 if __name__=="__main__": unittest.main()
