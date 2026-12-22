@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 from core.provenance import sha256_file, stamp_sample, write_audit_record
 from processing.layout_adapter import measure_text_fit
 from processing.style_features import extract_style_features
+from processing.evaluation import compare_style_features
 from processing.glyph_structure import analyze_glyph_structure
 
 BASE=Path(__file__).parent
@@ -96,11 +97,13 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     repaired=cv2.inpaint(source_rgb,mask,3,cv2.INPAINT_TELEA)
     preview=Image.fromarray(repaired).convert("RGBA")
     preview.alpha_composite(layer,(x,y))
+    candidate_style=extract_style_features(np.asarray(preview.convert('RGB'))[y:y+h,x:x+w])
+    evaluation=compare_style_features(style,candidate_style)
     marked=stamp_sample(preview,avoid_box=(x,y,w,h))
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
     write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview")
-    return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
+    return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"evaluation":evaluation,"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
 HTML_PAGE = r"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>

@@ -7,7 +7,7 @@ StyleGlyph is an experimental tool for analyzing authorized design assets and cr
 - `POST /api/analyze`: robust foreground/background estimation, grayscale histogram, edge-transition proxy and stroke-width statistics.
 - `POST /api/structure`: connected components, contour summary, bounding box, aspect ratios and horizontal/vertical projections.
 - `POST /api/layout`: measures text fit using a configured local font.
-- `POST /api/edit`: creates a design preview with a corner-positioned visible SAMPLE PREVIEW mark and a SHA-256 audit JSON record. The mark is placed to minimize overlap with the selected region.
+- `POST /api/edit`: creates a design preview with a corner-positioned visible SAMPLE PREVIEW mark and a SHA-256 audit JSON record. The mark is placed to minimize overlap with the selected region. The response includes transparent pixel-level deltas for reference vs. rendered preview; these are diagnostics, not a perceptual score.
 - `GET /api/health`: reports service status.
 
 ## Run locally
@@ -28,4 +28,4 @@ The visible-mark detector is a heuristic check, not proof of authenticity. SHA-2
 
 ## Test coverage
 
-Synthetic regression tests cover high-contrast black/white regions, colored backgrounds with dark foregrounds, invalid input, visible-mark placement, and audit rejection of unmarked images. These tests do not replace user acceptance testing on representative authorized design assets.
+Synthetic regression tests cover high-contrast black/white regions, colored backgrounds with dark foregrounds, invalid input, visible-mark placement, audit rejection of unmarked images, and transparent reference-to-preview diagnostic metrics. These tests do not replace user acceptance testing on representative authorized design assets.
