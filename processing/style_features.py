@@ -1,4 +1,4 @@
-"""Interpretable visual statistics for authorized design-reference regions."""
+"""Robust, interpretable visual descriptors for authorized design references."""
 from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -18,6 +18,8 @@ class StyleFeatures:
     edge_transition_ratio: float
     stroke_width_p10_px: float
     stroke_width_p90_px: float
+    mask_threshold: float
+    mask_quality: str
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
@@ -27,6 +29,44 @@ def _border_pixels(rgb: np.ndarray, fraction: float = 0.12) -> np.ndarray:
     return np.concatenate((rgb[:dy].reshape(-1,3), rgb[-dy:].reshape(-1,3),
                            rgb[:,:dx].reshape(-1,3), rgb[:,-dx:].reshape(-1,3)))
 
+def _foreground_mask(rgb: np.ndarray, gray: np.ndarray, background: np.ndarray):
+    delta = np.linalg.norm(rgb.astype(np.float32)-background.astype(np.float32), axis=2)
+    positive = delta[delta > 2.0]
+    if positive.size:
+        # Use the lower nonzero distance quantile, not a high quantile that can
+        # equal the foreground maximum and make a strict-threshold mask empty.
+        threshold = float(np.clip(np.percentile(positive, 30) * 0.45, 8.0, 64.0))
+        mask = (delta >= threshold).astype(np.uint8)
+    else:
+        threshold = 8.0
+        mask = np.zeros(gray.shape, dtype=np.uint8)
+
+    # If color distance is uninformative, infer foreground polarity from the
+    # border luminance and Otsu thresholding.
+    if int(mask.sum()) < max(3, mask.size // 2000):
+        border_gray = np.concatenate((gray[0,:], gray[-1,:], gray[:,0], gray[:,-1]))
+        border_level = float(np.median(border_gray))
+        otsu_value, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        if border_level >= otsu_value:
+            candidate = (gray < otsu_value).astype(np.uint8)
+        else:
+            candidate = (gray > otsu_value).astype(np.uint8)
+        if int(candidate.sum()) > 0:
+            mask = candidate
+            threshold = float(otsu_value)
+
+    # Suppress isolated one-pixel noise without eroding thin strokes.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+    cleaned = np.zeros_like(mask)
+    for idx in range(1, count):
+        if int(stats[idx, cv2.CC_STAT_AREA]) >= 2:
+            cleaned[labels == idx] = 1
+    if int(cleaned.sum()) >= max(2, int(mask.sum() * 0.35)):
+        mask = cleaned
+    ratio = float(mask.mean())
+    quality = "ok" if 0.002 <= ratio <= 0.75 else "review"
+    return mask, threshold, quality
+
 def extract_style_features(region_rgb: np.ndarray) -> StyleFeatures:
     if not isinstance(region_rgb, np.ndarray) or region_rgb.ndim != 3 or region_rgb.shape[2] != 3:
         raise ValueError("region_rgb must be an HxWx3 RGB numpy array")
@@ -35,10 +75,7 @@ def extract_style_features(region_rgb: np.ndarray) -> StyleFeatures:
     rgb = np.ascontiguousarray(np.clip(region_rgb,0,255).astype(np.uint8))
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     bg = np.median(_border_pixels(rgb), axis=0)
-    delta = np.linalg.norm(rgb.astype(np.float32)-bg.astype(np.float32), axis=2)
-    mask = (delta > max(12.0, float(np.percentile(delta,68)))).astype(np.uint8)
-    if int(mask.sum()) < max(3, mask.size//1000):
-        mask = (gray < np.percentile(gray,35)).astype(np.uint8)
+    mask, threshold, quality = _foreground_mask(rgb, gray, bg)
     pixels = rgb[mask > 0]
     fg = np.median(pixels,axis=0) if len(pixels) else np.array([32,32,32])
     std = np.std(pixels.astype(np.float32),axis=0) if len(pixels) else np.zeros(3)
@@ -48,7 +85,6 @@ def extract_style_features(region_rgb: np.ndarray) -> StyleFeatures:
     lap = cv2.Laplacian(gray,cv2.CV_32F).var()
     hist = cv2.calcHist([gray],[0],None,[16],[0,256]).flatten().astype(np.float64)
     hist /= max(float(hist.sum()),1.0)
-    # Count intermediate-intensity pixels near detected edges as a simple anti-aliasing proxy.
     edge_band = cv2.dilate(edges, np.ones((3,3),np.uint8)) > 0
     transition = ((gray > 8) & (gray < 247) & edge_band)
     return StyleFeatures(
@@ -60,4 +96,5 @@ def extract_style_features(region_rgb: np.ndarray) -> StyleFeatures:
         float(transition.sum()/max(int(edge_band.sum()),1)),
         float(np.percentile(widths,10)) if widths.size else 0.0,
         float(np.percentile(widths,90)) if widths.size else 0.0,
+        float(round(threshold,3)), quality,
     )

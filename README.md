@@ -2,15 +2,15 @@
 
 StyleGlyph is an experimental tool for analyzing authorized design assets and creating clearly marked design previews. It is not a font reconstruction or diffusion-generation system.
 
-## Third iteration
+## Current capabilities
 
-- `POST /api/analyze`: descriptive color, grayscale histogram, edge-transition (anti-aliasing) proxy and stroke-width distribution statistics.
-- `POST /api/structure`: connected components, contour summary, bounding box, aspect ratios and horizontal/vertical projections for a selected region.
-- `POST /api/layout`: measures text fit using the bundled or configured font.
-- `POST /api/edit`: creates a design preview with a prominent SAMPLE mark and a SHA-256 audit JSON record. Audit v2 reopens the saved image, checks for a central red-mark pixel cluster, and calculates the output hash itself.
+- `POST /api/analyze`: robust foreground/background estimation, grayscale histogram, edge-transition proxy and stroke-width statistics.
+- `POST /api/structure`: connected components, contour summary, bounding box, aspect ratios and horizontal/vertical projections.
+- `POST /api/layout`: measures text fit using a configured local font.
+- `POST /api/edit`: creates a design preview with a corner-positioned visible SAMPLE PREVIEW mark and a SHA-256 audit JSON record. The mark is placed to minimize overlap with the selected region.
 - `GET /api/health`: reports service status.
 
-Run locally:
+## Run locally
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -18,8 +18,14 @@ python -m unittest discover -s tests -v
 python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open http://127.0.0.1:8000. Set `FONT_PATH` to a local font file if the bundled font is unavailable. No GPU is required.
+Open http://127.0.0.1:8000. Set `FONT_PATH` to a local font file if the bundled font is unavailable. CPU operation is supported.
 
-## Scope and limitations
+## Limitations
 
-All descriptors are geometric or pixel statistics, not learned style embeddings. The binary glyph-region analysis does not perform OCR, semantic recognition, character segmentation, or font identification. Stroke width and anti-aliasing are heuristic estimates and need calibration across backgrounds and image resolutions. The visible-mark check is a heuristic integrity check, not proof of authenticity. Outputs are marked samples and are not suitable for official records or claims.
+Current descriptors are pixel statistics and geometric measurements, not learned style embeddings. The project does not yet include OCR, semantic character recognition, robust character segmentation, font identification, a learned style encoder, or a trained conditional image-generation model. A Pillow-rendered local font cannot reproduce arbitrary lettering, calligraphy, texture, or exact stroke weight. Stroke-width and anti-aliasing values remain heuristic and require validation across diverse image types.
+
+The visible-mark detector is a heuristic check, not proof of authenticity. SHA-256 records file integrity against the recorded digest, not authorship or document authenticity. Outputs are marked design samples and are not suitable for official records, financial documents, identity documents, or representations of product claims.
+
+## Test coverage
+
+Synthetic regression tests cover high-contrast black/white regions, colored backgrounds with dark foregrounds, invalid input, visible-mark placement, and audit rejection of unmarked images. These tests do not replace user acceptance testing on representative authorized design assets.

@@ -96,7 +96,7 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     repaired=cv2.inpaint(source_rgb,mask,3,cv2.INPAINT_TELEA)
     preview=Image.fromarray(repaired).convert("RGBA")
     preview.alpha_composite(layer,(x,y))
-    marked=stamp_sample(preview)
+    marked=stamp_sample(preview,avoid_box=(x,y,w,h))
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
     write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview")
