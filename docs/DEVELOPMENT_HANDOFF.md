@@ -1,0 +1,153 @@
+# Development handoff
+
+Last verified baseline: `a200859e1a25a9bdcebe872e14423c764cc4fd7c` on `feature/conditional-generation`.
+This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
+
+## 1. Product scope and current truth
+
+StyleGlyph is an experimental tool for analyzing authorized design assets and creating clearly marked design previews. It has a traditional image-analysis/preview path and an optional reference-conditioned neural experiment.
+
+The repository does **not** contain pretrained weights or a checkpoint trained and accepted on representative real design assets. Synthetic CPU smoke tests prove that the software pipeline executes; they do not prove style-transfer quality. The output is a standalone marked sample crop, not an in-place, pixel-perfect reconstruction.
+
+Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This project must not be extended to covertly alter official records, invoices, identity documents, contracts, financial documents, or misleading product claims. The mark detector is heuristic, and audit hashes are not cryptographic authorship or authenticity proofs.
+
+## 2. Verified baseline
+
+At commit `a200859e1a25a9bdcebe872e14423c764cc4fd7c`:
+
+- GitHub Actions `tests` run `50984089856`: completed, success.
+- `optional-ml-smoke` run `50984089818`: completed, success.
+- `container-smoke` run `50984089644`: completed, success.
+- The test suite covers API/provenance, image feature and glyph structure helpers, dataset preparation, model shape, synthetic data and ML train/evaluate/inference integration.
+- The ML evaluation path records training-manifest provenance and rejects evaluation manifests that reuse training source IDs.
+- The offline container workflow builds with networking disabled from a staged CPU wheelhouse and checks service health/non-root execution.
+
+These are CI results, not target GPU or real-design quality acceptance. Re-check the current branch and latest workflow runs before relying on this snapshot.
+
+## 3. Repository map
+
+- `app.py`: FastAPI app, web UI and HTTP endpoints.
+- `core/provenance.py`: visible sample marking and JSON audit record creation/validation.
+- `processing/style_features.py`: handcrafted color/edge/stroke proxy features.
+- `processing/glyph_structure.py`: connected components, contours and geometry summaries.
+- `processing/layout_adapter.py`: local-font text-fit measurement.
+- `processing/evaluation.py`: heuristic image diagnostics; not perceptual model scoring.
+- `ml/model.py`: experimental style-reference + glyph-mask conditional network.
+- `ml/synthetic_data.py`: local-font synthetic paired sample generation.
+- `ml/prepare_pairs.py`: conversion of operator-authorized aligned image pairs into training format.
+- `ml/dataset.py`: manifest/NPZ loading and validation.
+- `ml/train.py`: source-group train/validation split and checkpoint training.
+- `ml/inference.py`: local checkpoint loading and rendering.
+- `ml/evaluate.py`: independent held-out evaluation with provenance/leakage checks.
+- `ml/benchmark.py`: latency/throughput and CUDA peak allocated-memory benchmark.
+- `tests/`: API, provenance, processing, data and model regression tests.
+- `.github/workflows/tests.yml`: Python test matrix.
+- `.github/workflows/ml-smoke.yml`: optional CPU PyTorch smoke workflow.
+- `.github/workflows/container-smoke.yml`: base and offline container checks.
+- `Dockerfile`: base web application image.
+- `Dockerfile.offline`: wheelhouse-based offline image.
+
+## 4. Local development and verification
+
+Base environment (Python 3.11 recommended; CI also checks 3.12):
+
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Optional ML environment:
+
+```bash
+python -m pip install -r ml-requirements.txt
+python -m unittest tests.test_ml_model tests.test_ml_pipeline tests.test_dataset tests.test_prepare_pairs tests.test_synthetic_data -v
+```
+
+Synthetic CPU smoke example (small run):
+
+```bash
+python -m ml.synthetic_data --output data/synthetic --font <licensed-font-path> --count 32 --size 64
+python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/smoke.pt --epochs 1 --batch-size 2 --base-channels 8 --device cpu
+```
+
+Do not commit generated `data/`, `checkpoints/`, `wheelhouse/`, uploads, or output artifacts. Check `.gitignore` before adding new generated paths.
+
+## 5. Runtime configuration and deployment facts
+
+- `FONT_PATH`: optional local font path used by the Pillow preview path.
+- `STYLEGLYPH_CHECKPOINT`: optional local neural checkpoint path. Neural generation is unavailable until a valid checkpoint and PyTorch runtime are installed.
+- `/api/health`: reports service/runtime and checkpoint readiness; health does not certify visual quality.
+- The base Docker image does not bundle PyTorch, CUDA, model weights, user datasets or arbitrary local fonts.
+- `Dockerfile.offline` requires a wheelhouse compatible with the target Linux/Python and CPU-or-CUDA variant, plus the base `python:3.11-slim` image already present in the local Docker cache.
+- Keep checkpoints and source datasets outside the source tree. The web app has no built-in authentication; use only on a trusted local network or behind an authenticated TLS reverse proxy.
+
+See `README.md`, `ml/README.md`, and `docs/RELEASE_ACCEPTANCE.md` for full commands and deployment details.
+
+## 6. Prioritized backlog
+
+### P0 — finish software/release engineering without external data
+
+1. Re-check all CI workflows on the current HEAD after each code batch.
+2. Review API input validation, upload size/type limits, path handling, exception responses and generated-file lifecycle. Add regression tests for any fixes.
+3. Define and implement a conservative retention/cleanup policy for uploaded source files and generated previews/audit files; never delete audit evidence as a side effect of ordinary cleanup.
+4. Add a reproducible end-to-end local smoke script that starts the app, checks health, exercises a clearly marked preview/generation-ready failure path, and verifies output/audit pairing without needing a trained checkpoint.
+5. Review docs and sample environment configuration against the actual code. Keep a changelog or dated release note for externally visible changes.
+6. Keep the agent handoff, acceptance matrix and known limitations current.
+
+### P1 — needs owner-provided authorized assets
+
+1. Prepare representative aligned style-reference, glyph-mask and target-image triples with documented rights/permission.
+2. Ensure crops from the same source design share one `source_id`.
+3. Hold out entire original designs before training/model selection; preserve manifests and hashes.
+4. Train and evaluate using `ml/train.py` and `ml/evaluate.py`; inspect actual output grids for glyph integrity, texture, color, background contamination and failure cases.
+5. Treat MAE/PSNR as pixel diagnostics only. Add a separately justified perceptual/structure evaluation protocol before making quality claims.
+
+### P2 — needs target 16 GB NVIDIA hardware
+
+1. Install the matching NVIDIA driver/runtime and PyTorch wheel.
+2. Run the documented 128/256px benchmark at batch sizes 1/2/4/8 and record latency, throughput and peak allocated VRAM.
+3. Test the actual offline image transfer/startup and GPU container runtime.
+4. Evaluate concurrency and leave headroom for CUDA context and service overhead.
+5. Complete the release acceptance record in `docs/RELEASE_ACCEPTANCE.md`.
+
+## 7. Definition of done
+
+### Engineering candidate
+
+- Unit/API tests pass.
+- Optional CPU ML smoke passes.
+- Base and offline container checks pass.
+- Install/run instructions are reproducible and docs match behavior.
+- Visible sample marking and audit record are retained.
+- Security, limitations and known gaps are explicit.
+
+### Internal preview acceptance
+
+All engineering-candidate criteria, plus:
+- Representative authorized real design dataset and independent held-out source designs.
+- Trained checkpoint, provenance records and reproducible evaluation report.
+- Human visual review of representative successes and failures.
+- No unresolved critical data-loss, path traversal, upload or audit-pairing defects.
+
+### Production acceptance
+
+All internal-preview criteria, plus:
+- Actual target 16 GB GPU benchmark and deployment smoke test.
+- Operational authentication/authorization, retention, backup and access controls appropriate to deployment.
+- Documented quality/performance thresholds met on held-out real assets.
+- Completed and approved release acceptance record.
+
+Never label the repository production-ready solely because CI is green.
+
+## 8. Handoff report template
+
+For each development batch, report:
+
+- Base commit and resulting commit:
+- Files/modules changed:
+- Behavior added/fixed:
+- Tests run and exact results:
+- CI run IDs and conclusions:
+- Docs updated:
+- Remaining blockers (separate code blockers from owner data/hardware requirements):
