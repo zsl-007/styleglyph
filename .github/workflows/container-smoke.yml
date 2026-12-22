@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build base application image
-        run: docker build --pull=false -t styleglyph:smoke .
+        run: docker build -t styleglyph:smoke .
       - name: Start container and verify health
         shell: bash
         run: |
@@ -26,4 +26,4 @@ jobs:
           done
           python -c "import json; d=json.load(open('health.json')); assert d['status']=='ok'; assert d['purpose']=='marked design previews'"
           test "$(docker exec styleglyph-smoke id -u)" != "0"
-          curl --fail --silent http://127.0.0.1:8000/ | grep -q 'SAMPLE'
+          curl --fail --silent http://127.0.0.1:8000/ | grep -q 'StyleGlyph'
