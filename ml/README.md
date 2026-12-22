@@ -42,3 +42,13 @@ not establish visual quality on real lettering.
 Inputs are normalized float tensors [B,3,H,W] and [B,1,H,W]. The generated crop must
 be incorporated only into an authorized design preview with the visible SAMPLE mark
 and audit record retained.
+
+## Profile deployment resources
+
+After training a checkpoint, measure the target host rather than assuming a batch size:
+
+    python -m ml.benchmark --checkpoint checkpoints/styleglyph.pt --device cuda --sizes 128 256 --batches 1 2 4 8 --iterations 5
+
+The report records latency, throughput and peak allocated CUDA memory for each
+configuration. Use the actual target GPU and leave headroom for the application,
+driver and other processes. CPU mode is available for functional smoke checks.
