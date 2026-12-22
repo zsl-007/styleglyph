@@ -1,22 +1,26 @@
 # StyleGlyph
 
-StyleGlyph is an experimental image-region analysis and design-preview project. The current MVP uses FastAPI, Pillow and OpenCV. It is not yet a diffusion-based font-generation system.
+StyleGlyph is an experimental tool for analyzing authorized design assets and creating clearly marked design previews. It is not a font reconstruction or diffusion-generation system.
 
-## First development iteration
+## Second iteration
 
-- processing/style_features.py extracts descriptive visual statistics: foreground/background color, edge density, blur proxy and approximate stroke width.
-- processing/layout_adapter.py measures text fit with a horizontal-compression limit. It does not paint or alter image pixels.
-- core/provenance.py adds a visible sample mark and JSON audit records containing SHA-256 hashes.
-- tests cover feature extraction and provenance safeguards.
+- `POST /api/analyze`: extracts descriptive foreground/background color, edge density, blur proxy, approximate stroke width and color variation from a selected region.
+- `POST /api/layout`: measures text fit using the bundled or configured font.
+- `POST /api/edit`: creates a design preview with a prominent SAMPLE mark and a SHA-256 audit JSON record.
+- `GET /api/health`: reports service status.
 
-## Output integrity
+Run locally:
 
-This project is intended for authorized design assets and clearly marked previews. Sample exports must retain a visible SAMPLE / NOT AN OFFICIAL DOCUMENT mark and an audit record. Do not use the software to alter invoices, receipts, identity documents, certificates, or other records in a way that misrepresents their authenticity or meaning.
+```powershell
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload
+```
 
-## Current limitations
+Open http://127.0.0.1:8000.
 
-No OCR pipeline, learned style encoder, glyph encoder, diffusion model, or neural inpainting model is integrated yet. Extracted statistics are descriptive features, not learned style embeddings. The layout helper measures fit; it is not a font-free glyph generator.
+Set `FONT_PATH` to a local font file if the bundled font is unavailable. No GPU is required.
 
-## Tests
+## Scope and limitations
 
-Run: python -m unittest discover -s tests -v
+The extracted values are descriptive pixel statistics, not learned style embeddings. Layout is measured using an installed font; glyphs are not generated from structural prompts. The preview pipeline is not OCR-verified and is not suitable for official records or claims. Outputs carry a visible sample mark and an audit record by design.

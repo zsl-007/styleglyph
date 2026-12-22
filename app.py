@@ -1,325 +1,125 @@
-import os
-import uuid
+from __future__ import annotations
+import hashlib, io, os, uuid
 from pathlib import Path
-
-import cv2
+from typing import Any
 import numpy as np
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
+from core.provenance import sha256_file, stamp_sample, write_audit_record
+from processing.layout_adapter import measure_text_fit
+from processing.style_features import extract_style_features
 
-BASE = Path(__file__).parent
-STATIC = BASE / "static"
-UPLOADS = STATIC / "uploads"
-OUTPUTS = STATIC / "outputs"
-UPLOADS.mkdir(parents=True, exist_ok=True)
-OUTPUTS.mkdir(parents=True, exist_ok=True)
+BASE=Path(__file__).parent
+STATIC=BASE/"static"; UPLOADS=STATIC/"uploads"; OUTPUTS=STATIC/"outputs"
+UPLOADS.mkdir(parents=True,exist_ok=True); OUTPUTS.mkdir(parents=True,exist_ok=True)
+MAX_UPLOAD_BYTES=12*1024*1024; MAX_IMAGE_PIXELS=24_000_000
+FONT_CANDIDATES=[os.environ.get("FONT_PATH",""),str(BASE/"fonts"/"SourceHanSansCN-Regular#1.otf"),"C:/Windows/Fonts/msyh.ttc","C:/Windows/Fonts/simhei.ttf"]
+app=FastAPI(title="StyleGlyph Design Preview")
+app.mount("/static",StaticFiles(directory=str(STATIC)),name="static")
 
-app = FastAPI(title="StyleGlyph MVP")
-app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+def find_font()->str:
+    for candidate in FONT_CANDIDATES:
+        if candidate and Path(candidate).is_file(): return candidate
+    raise HTTPException(status_code=503,detail="No supported font found. Set FONT_PATH or add the bundled font file.")
 
+def validate_box(image:Image.Image,x:int,y:int,w:int,h:int):
+    if w<3 or h<3: raise HTTPException(status_code=422,detail="Selection must be at least 3x3 pixels.")
+    if x<0 or y<0 or x+w>image.width or y+h>image.height: raise HTTPException(status_code=422,detail="Selection is outside the image.")
+    return x,y,w,h
 
-# ---------- 字体查找：只用于“字形结构提示”，不是原字体 ----------
-FONT_CANDIDATES = [
-    os.environ.get("FONT_PATH", ""),
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-    "/System/Library/Fonts/PingFang.ttc",
-    "C:/Windows/Fonts/msyh.ttc",
-    "C:/Windows/Fonts/simhei.ttf",
-]
+async def read_image(upload:UploadFile):
+    raw=await upload.read(MAX_UPLOAD_BYTES+1)
+    if not raw: raise HTTPException(status_code=400,detail="Empty upload.")
+    if len(raw)>MAX_UPLOAD_BYTES: raise HTTPException(status_code=413,detail="Image exceeds the 12 MiB upload limit.")
+    try:
+        with Image.open(io.BytesIO(raw)) as probe:
+            if probe.width*probe.height>MAX_IMAGE_PIXELS: raise HTTPException(status_code=413,detail="Image dimensions are too large.")
+            probe.verify()
+        with Image.open(io.BytesIO(raw)) as source: image=source.convert("RGB")
+    except (UnidentifiedImageError,OSError,Image.DecompressionBombError):
+        raise HTTPException(status_code=415,detail="Upload must be a valid supported image.")
+    return image,raw
 
-def find_font():
-    for p in FONT_CANDIDATES:
-        if p and Path(p).exists():
-            return p
-    return None
+@app.get("/",response_class=HTMLResponse)
+def index(): return HTML_PAGE
 
+@app.get("/api/health")
+def health(): return {"status":"ok","runtime":"cpu","purpose":"marked design previews"}
 
-# ---------- 风格提取：从原图区域拿视觉特征 ----------
-def estimate_style(region_rgb: np.ndarray):
-    h, w, _ = region_rgb.shape
-    gray = cv2.cvtColor(region_rgb, cv2.COLOR_RGB2GRAY)
+@app.post("/api/analyze")
+async def api_analyze(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:int=Form(...),h:int=Form(...)):
+    source,_=await read_image(image); x,y,w,h=validate_box(source,x,y,w,h)
+    features=extract_style_features(np.asarray(source)[y:y+h,x:x+w])
+    return JSONResponse({"image_size":{"width":source.width,"height":source.height},"selection":{"x":x,"y":y,"width":w,"height":h},"style":features.to_dict(),"interpretation":"Descriptive pixel statistics only; not a font or learned style embedding."})
 
-    # 背景色：取区域边缘像素中位数
-    border = np.concatenate([
-        region_rgb[0:max(1, h // 10), :, :].reshape(-1, 3),
-        region_rgb[-max(1, h // 10):, :, :].reshape(-1, 3),
-        region_rgb[:, 0:max(1, w // 10), :].reshape(-1, 3),
-        region_rgb[:, -max(1, w // 10):, :].reshape(-1, 3),
-    ], axis=0)
-    bg_color = np.median(border, axis=0).astype(np.uint8)
-
-    # 前景色：与背景差异大的像素
-    diff = np.linalg.norm(region_rgb.astype(np.float32) - bg_color.astype(np.float32), axis=2)
-    threshold = max(25.0, np.percentile(diff, 70))
-    fg_mask = diff > threshold
-    if fg_mask.sum() < 20:
-        fg_mask = gray < np.percentile(gray, 10)
-    fg_pixels = region_rgb[fg_mask]
-    fg_color = np.median(fg_pixels, axis=0).astype(np.uint8) if len(fg_pixels) else np.array([20, 20, 20], np.uint8)
-
-    # 模糊程度：用拉普拉斯方差粗估
-    lap_var = cv2.Laplacian(gray, cv2.CV_64F).var()
-    blur_radius = float(np.clip(2.0 - lap_var / 300.0, 0.0, 1.5))
-
-    return {
-        "bg_color": bg_color,
-        "fg_color": fg_color,
-        "blur_radius": blur_radius,
-        "fg_ratio": float(fg_mask.mean()),
-    }
-
-
-# ---------- 字形渲染：通用字体提供“结构”，风格来自原图 ----------
-def render_text_layer(size, text, fg_color, font_path, blur_radius):
-    w, h = size
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-
-    font = None
-    font_size = max(12, int(h * 0.7))
-    for _ in range(30):
-        try:
-            font = ImageFont.truetype(font_path, font_size) if font_path else ImageFont.load_default()
-        except Exception:
-            font = ImageFont.load_default()
-        bbox = draw.textbbox((0, 0), text, font=font)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        if tw <= w * 0.95 and th <= h * 0.85:
-            break
-        font_size = max(8, int(font_size * 0.88))
-
-    bbox = draw.textbbox((0, 0), text, font=font)
-    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-    x = (w - tw) // 2 - bbox[0]
-    y = (h - th) // 2 - bbox[1]
-    draw.text((x, y), text, font=font, fill=(*fg_color, 255))
-
-    if blur_radius > 0.1:
-        layer = layer.filter(ImageFilter.GaussianBlur(blur_radius))
-    return layer
-
-
-# ---------- 主编辑函数 ----------
-def edit_text_image(img_rgb: np.ndarray, x, y, w, h, new_text: str):
-    H, W = img_rgb.shape[:2]
-    x = max(0, min(x, W - 2))
-    y = max(0, min(y, H - 2))
-    w = max(2, min(w, W - x))
-    h = max(2, min(h, H - y))
-
-    region = img_rgb[y:y+h, x:x+w].copy()
-    style = estimate_style(region)
-
-    # 1) 擦除原文字：矩形 inpaint，MVP 简化背景修复
-    mask = np.zeros((H, W), dtype=np.uint8)
-    mask[y:y+h, x:x+w] = 255
-    inpainted = cv2.inpaint(img_rgb, mask, 3, cv2.INPAINT_TELEA)
-
-    # 2) 渲染新文字层
-    font_path = find_font()
-    text_layer = render_text_layer(
-        (w, h), new_text, style["fg_color"], font_path, style["blur_radius"]
-    )
-
-    # 3) 融合回原图
-    base = Image.fromarray(inpainted).convert("RGBA")
-    base.alpha_composite(text_layer, (x, y))
-    out = np.array(base.convert("RGB"))
-
-    # 4) 非编辑区保真校验
-    outside = np.ones((H, W), dtype=bool)
-    outside[y:y+h, x:x+w] = False
-    diff_out = np.abs(out.astype(np.int16) - img_rgb.astype(np.int16))
-    changed_ratio = float((diff_out[outside].max(axis=1) > 2).mean()) if outside.any() else 0.0
-
-    checks = {
-        "non_edit_changed_ratio": round(changed_ratio, 6),
-        "non_edit_pass": changed_ratio < 0.001,
-        "ocr_pass": None,
-        "note": "MVP 未接入 OCR；生产环境需加 OCR 校验新文字是否正确。",
-    }
-    return out, checks, style
-
-
-@app.get("/", response_class=HTMLResponse)
-def index():
-    return HTML_PAGE
-
+@app.post("/api/layout")
+def api_layout(text:str=Form(...),box_width:int=Form(...),box_height:int=Form(...)):
+    text=text.strip()
+    if not text: raise HTTPException(status_code=422,detail="Text must not be empty.")
+    if len(text)>120: raise HTTPException(status_code=422,detail="Text is limited to 120 characters.")
+    try: fit=measure_text_fit(text,find_font(),box_width,box_height)
+    except ValueError as exc: raise HTTPException(status_code=422,detail=str(exc))
+    return JSONResponse({"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1),"fits":True,"note":"Layout measurement only; this does not generate or reconstruct a typeface."})
 
 @app.post("/api/edit")
-async def api_edit(
-    image: UploadFile = File(...),
-    x: int = Form(...),
-    y: int = Form(...),
-    w: int = Form(...),
-    h: int = Form(...),
-    new_text: str = Form(...),
-):
-    uid = uuid.uuid4().hex[:12]
-    ext = Path(image.filename or "img.png").suffix or ".png"
-    in_path = UPLOADS / f"{uid}{ext}"
-    in_path.write_bytes(await image.read())
+async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:int=Form(...),h:int=Form(...),new_text:str=Form(...)):
+    text=new_text.strip()
+    if not text: raise HTTPException(status_code=422,detail="Text must not be empty.")
+    if len(text)>120: raise HTTPException(status_code=422,detail="Text is limited to 120 characters.")
+    source,raw=await read_image(image); x,y,w,h=validate_box(source,x,y,w,h)
+    style=extract_style_features(np.asarray(source)[y:y+h,x:x+w])
+    font_path=find_font()
+    try: fit=measure_text_fit(text,font_path,w,h)
+    except ValueError as exc: raise HTTPException(status_code=422,detail="Text does not fit: "+str(exc))
+    font=ImageFont.truetype(font_path,fit.font_size)
+    layer=Image.new("RGBA",(w,h),(0,0,0,0)); draw=ImageDraw.Draw(layer)
+    bbox=draw.textbbox((0,0),text,font=font); tw,th=bbox[2]-bbox[0],bbox[3]-bbox[1]
+    draw.text(((w-tw)/2-bbox[0],(h-th)/2-bbox[1]),text,font=font,fill=(*style.foreground_rgb,255))
+    if fit.horizontal_scale<0.999:
+        scaled=layer.resize((max(1,int(w*fit.horizontal_scale)),h),Image.Resampling.LANCZOS)
+        layer=Image.new("RGBA",(w,h),(0,0,0,0)); layer.alpha_composite(scaled,((w-scaled.width)//2,0))
+    preview=source.copy().convert("RGBA"); preview.alpha_composite(layer,(x,y))
+    marked=stamp_sample(preview)
+    uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
+    marked.save(output_path,format="PNG")
+    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_sha256=sha256_file(output_path),operation="marked_design_preview",sample_marked=True)
+    return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
-    img = Image.open(in_path).convert("RGB")
-    img_rgb = np.array(img)
-    out, checks, style = edit_text_image(img_rgb, x, y, w, h, new_text)
-
-    out_path = OUTPUTS / f"{uid}_out.png"
-    Image.fromarray(out).save(out_path)
-
-    return JSONResponse({
-        "output_url": f"/static/outputs/{out_path.name}",
-        "checks": checks,
-        "style": {
-            "fg_color": style["fg_color"].tolist(),
-            "bg_color": style["bg_color"].tolist(),
-            "blur_radius": round(style["blur_radius"], 3),
-            "fg_ratio": round(style["fg_ratio"], 3),
-        },
-    })
-
-
-HTML_PAGE = """
-<!doctype html>
-<html lang="zh">
-<head>
-<meta charset="utf-8"/>
-<title>StyleGlyph MVP · 无痕改字</title>
-<style>
-  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:24px;background:#f7f7f9;color:#222}
-  h1{font-size:20px;margin:0 0 12px}
-  .row{display:flex;gap:20px;flex-wrap:wrap}
-  .card{background:#fff;border:1px solid #e5e5ea;border-radius:12px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.04)}
-  canvas{max-width:100%;border:1px solid #ddd;border-radius:8px;cursor:crosshair}
-  input[type=text]{padding:8px 10px;border:1px solid #ccc;border-radius:8px;width:260px}
-  button{padding:9px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer}
-  button:disabled{background:#9ca3af;cursor:not-allowed}
-  .muted{color:#666;font-size:13px}
-  pre{background:#111;color:#d1fae5;padding:10px;border-radius:8px;overflow:auto;font-size:12px}
-  img.result{max-width:100%;border-radius:8px;border:1px solid #ddd}
-</style>
-</head>
-<body>
-<h1>StyleGlyph MVP · 无痕改字</h1>
-<p class="muted">上传图片 → 在图上拖拽框选文字 → 输入新文字 → 生成。MVP 不识别字体名，风格从框选区域直接提取。</p>
-
-<div class="row">
-  <div class="card">
-    <input type="file" id="file" accept="image/*"/><br/><br/>
-    <canvas id="canvas" width="800" height="500"></canvas>
-    <p class="muted" id="selInfo">未选择区域</p>
-  </div>
-  <div class="card" style="min-width:320px">
-    <div>新文字：</div><br/>
-    <input type="text" id="newText" value="限时特惠" placeholder="输入新文字"/>
-    <br/><br/>
-    <button id="submit" disabled>生成无痕改字</button>
-    <p class="muted">框选坐标会按原图尺寸提交。</p>
-    <pre id="log">等待操作...</pre>
-    <div id="resultWrap"></div>
-  </div>
-</div>
-
+HTML_PAGE = r"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>StyleGlyph · 设计样稿分析</title><style>
+:root{font-family:system-ui,"Microsoft YaHei",sans-serif;color:#20242b;background:#f4f6fa}body{margin:24px auto;max-width:1180px;padding:0 16px}
+h1{font-size:24px;margin-bottom:6px}.muted{color:#657080;font-size:13px}.notice{padding:12px 14px;border:1px solid #d5a34b;background:#fff8e8;border-radius:10px;margin:16px 0}
+.grid{display:grid;grid-template-columns:minmax(320px,1.2fr) minmax(300px,.8fr);gap:16px}.card{background:white;border:1px solid #e1e5eb;border-radius:12px;padding:16px}
+canvas{display:block;max-width:100%;height:auto;border:1px solid #d9dee7;border-radius:8px;cursor:crosshair}input[type=text]{padding:9px;border:1px solid #cbd2dc;border-radius:7px;width:min(100%,300px)}
+button{border:0;border-radius:8px;background:#2459c5;color:white;padding:10px 14px;cursor:pointer;margin:8px 6px 8px 0}button:disabled{opacity:.5;cursor:not-allowed}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#151b25;color:#dce7f5;padding:12px;border-radius:8px;font-size:12px}.result{max-width:100%;border:1px solid #d9dee7;border-radius:8px}a{color:#2459c5}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}</style></head>
+<body><h1>StyleGlyph · 设计样稿分析</h1><p class="muted">CPU 版本：区域统计分析 + 字体布局测量 + 带样稿标识的预览。</p>
+<div class="notice"><b>样稿保护：</b>生成结果会添加醒目的 SAMPLE 标识并写入审计记录。请仅使用获授权的设计素材。</div>
+<div class="grid"><section class="card"><input type="file" id="file" accept="image/png,image/jpeg,image/webp"/>
+<p class="muted">上传图片后，在图像上拖拽选择一个设计区域。</p><canvas id="canvas" width="800" height="500"></canvas>
+<p id="selection" class="muted">尚未选择区域</p><label>预览文字<br/><input id="newText" type="text" maxlength="120" value="设计样稿"/></label><br/>
+<button id="analyze" disabled>分析所选区域</button><button id="layout" disabled>测量文字布局</button><button id="preview" disabled>生成带标识样稿</button></section>
+<section class="card"><h3>区域风格分析</h3><pre id="style">等待选择区域并分析…</pre><h3>文字布局测量</h3><pre id="fit">等待测量…</pre><h3>样稿输出</h3><div id="result" class="muted">尚无输出</div></section></div>
 <script>
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const selInfo = document.getElementById('selInfo');
-const submitBtn = document.getElementById('submit');
-const log = document.getElementById('log');
-let img = null, scale = 1, dragging = false, start = null, sel = null;
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),fileInput=document.getElementById('file'),selection=document.getElementById('selection');
+const analyzeBtn=document.getElementById('analyze'),layoutBtn=document.getElementById('layout'),previewBtn=document.getElementById('preview');
+const styleBox=document.getElementById('style'),fitBox=document.getElementById('fit');let image=null,scale=1,drag=false,start=null,box=null;
+fileInput.onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{image=im;scale=Math.min(1,800/im.width);canvas.width=Math.round(im.width*scale);canvas.height=Math.round(im.height*scale);ctx.drawImage(im,0,0,canvas.width,canvas.height);box=null;selection.textContent='尚未选择区域';[analyzeBtn,layoutBtn,previewBtn].forEach(b=>b.disabled=true);};im.src=url;};
+function point(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};}
+canvas.onpointerdown=e=>{if(!image)return;drag=true;start=point(e);canvas.setPointerCapture(e.pointerId);};
+canvas.onpointermove=e=>{if(!drag)return;const p=point(e),x=Math.min(start.x,p.x),y=Math.min(start.y,p.y),w=Math.abs(p.x-start.x),h=Math.abs(p.y-start.y);ctx.drawImage(image,0,0,canvas.width,canvas.height);ctx.strokeStyle='#2459c5';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);};
+canvas.onpointerup=e=>{if(!drag)return;drag=false;const p=point(e),x=Math.min(start.x,p.x),y=Math.min(start.y,p.y),w=Math.abs(p.x-start.x),h=Math.abs(p.y-start.y);if(w<4||h<4)return;box={x:Math.round(x/scale),y:Math.round(y/scale),w:Math.round(w/scale),h:Math.round(h/scale)};selection.textContent='原图区域：x='+box.x+', y='+box.y+', w='+box.w+', h='+box.h;[analyzeBtn,layoutBtn,previewBtn].forEach(b=>b.disabled=false);ctx.drawImage(image,0,0,canvas.width,canvas.height);ctx.strokeStyle='#2459c5';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);};
+function imageForm(){const fd=new FormData();fd.append('image',fileInput.files[0]);fd.append('x',box.x);fd.append('y',box.y);fd.append('w',box.w);fd.append('h',box.h);return fd;}
+async function post(url,fd){const r=await fetch(url,{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw new Error(d.detail||'请求失败');return d;}
+analyzeBtn.onclick=async()=>{if(!box)return;styleBox.textContent='分析中…';try{const d=await post('/api/analyze',imageForm());styleBox.textContent=JSON.stringify(d,null,2);}catch(e){styleBox.textContent='分析失败：'+e.message;}};
+layoutBtn.onclick=async()=>{if(!box)return;fitBox.textContent='测量中…';const fd=new FormData();fd.append('text',document.getElementById('newText').value);fd.append('box_width',box.w);fd.append('box_height',box.h);try{const d=await post('/api/layout',fd);fitBox.textContent=JSON.stringify(d,null,2);}catch(e){fitBox.textContent='测量失败：'+e.message;}};
+previewBtn.onclick=async()=>{if(!box)return;const result=document.getElementById('result');result.textContent='生成样稿中…';try{const fd=imageForm();fd.append('new_text',document.getElementById('newText').value);const d=await post('/api/edit',fd);result.innerHTML='<p><b>已添加样稿标识。</b></p><img class="result" src="'+d.output_url+'"/><p><a href="'+d.audit_url+'" target="_blank" rel="noopener">查看审计记录</a></p><pre>'+JSON.stringify({style:d.style,layout:d.layout},null,2)+'</pre>';}catch(e){result.textContent='生成失败：'+e.message;}};
+</script></body></html>"""
 
-document.getElementById('file').onchange = (e) => {
-  const f = e.target.files[0];
-  if (!f) return;
-  const url = URL.createObjectURL(f);
-  const im = new Image();
-  im.onload = () => {
-    img = im;
-    const maxW = 800;
-    scale = Math.min(1, maxW / im.width);
-    canvas.width = Math.round(im.width * scale);
-    canvas.height = Math.round(im.height * scale);
-    ctx.drawImage(im, 0, 0, canvas.width, canvas.height);
-    sel = null; submitBtn.disabled = true;
-    selInfo.textContent = '未选择区域';
-  };
-  im.src = url;
-};
-
-function pos(ev){
-  const r = canvas.getBoundingClientRect();
-  return {x: ev.clientX - r.left, y: ev.clientY - r.top};
-}
-
-canvas.onmousedown = (ev) => {
-  if (!img) return;
-  dragging = true; start = pos(ev); sel = null;
-};
-canvas.onmousemove = (ev) => {
-  if (!dragging || !img) return;
-  const p = pos(ev);
-  const x = Math.min(start.x, p.x), y = Math.min(start.y, p.y);
-  const w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2;
-  ctx.strokeRect(x, y, w, h);
-};
-canvas.onmouseup = (ev) => {
-  if (!dragging) return;
-  dragging = false;
-  const p = pos(ev);
-  const x = Math.min(start.x, p.x), y = Math.min(start.y, p.y);
-  const w = Math.abs(p.x - start.x), h = Math.abs(p.y - start.y);
-  if (w < 4 || h < 4) return;
-  sel = {
-    x: Math.round(x / scale),
-    y: Math.round(y / scale),
-    w: Math.round(w / scale),
-    h: Math.round(h / scale)
-  };
-  selInfo.textContent = `选中原图区域: x=${sel.x}, y=${sel.y}, w=${sel.w}, h=${sel.h}`;
-  submitBtn.disabled = false;
-};
-
-submitBtn.onclick = async () => {
-  if (!sel) return;
-  const f = document.getElementById('file').files[0];
-  if (!f) return;
-  const text = document.getElementById('newText').value.trim();
-  if (!text) { alert('请输入新文字'); return; }
-
-  submitBtn.disabled = true;
-  log.textContent = '生成中...';
-  document.getElementById('resultWrap').innerHTML = '';
-
-  const fd = new FormData();
-  fd.append('image', f);
-  fd.append('x', sel.x); fd.append('y', sel.y);
-  fd.append('w', sel.w); fd.append('h', sel.h);
-  fd.append('new_text', text);
-
-  try {
-    const res = await fetch('/api/edit', {method: 'POST', body: fd});
-    const data = await res.json();
-    log.textContent = JSON.stringify(data, null, 2);
-    const wrap = document.getElementById('resultWrap');
-    wrap.innerHTML = `<p class="muted">结果：</p><img class="result" src="${data.output_url}?t=${Date.now()}"/>`;
-  } catch (e) {
-    log.textContent = '失败: ' + e;
-  } finally {
-    submitBtn.disabled = false;
-  }
-};
-</script>
-</body>
-</html>
-"""
-
-
-if __name__ == "__main__":
+if __name__=="__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app,host="127.0.0.1",port=8000)
