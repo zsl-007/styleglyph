@@ -5,33 +5,40 @@ It contains **no pretrained weights** and is not connected to the web preview en
 Do not call it a trained or production-ready style-transfer system until an authorized
 dataset has been trained and held-out visual evaluation passes.
 
+## Generate a synthetic paired dataset
+
+Supply one or more local font files that you own or are licensed to use. The generator
+is offline and creates aligned RGB reference crops, target glyph masks, and target RGB
+crops with procedural color/grain variation:
+
+    python -m ml.synthetic_data --output data/synthetic --font "C:/Windows/Fonts/arial.ttf" --count 512 --size 128
+
+The resulting manifest declares each generated sample as synthetic and authorized.
+Synthetic samples validate the training pipeline; they do not prove generalization to
+real-world lettering, and the synthetic renderer does not model every artistic texture.
+
 ## Install
 
 Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
 
     python -m pip install -r ml-requirements.txt
 
-## Dataset
+## Dataset contract
 
-Create a JSONL manifest. Every line must declare authorization and point to an NPZ
-file inside the manifest directory:
-
-    {"file":"pairs/sample-0001.npz","authorization":true,"source_id":"owned-design-001"}
-
-Each NPZ contains float32 arrays in [0,1], channel-first and spatially aligned:
-- style_rgb: [3,H,W], authorized reference style crop
+The JSONL manifest records NPZ paths and explicit authorization. Each NPZ contains
+float32 arrays in [0,1], channel-first and spatially aligned:
+- style_rgb: [3,H,W], reference style crop
 - glyph_mask: [1,H,W], target glyph structure mask
 - target_rgb: [3,H,W], desired styled glyph crop
 
-Use synthetic pairs generated from fonts/textures whose licenses permit training,
-or assets you own/have permission to use. Do not scrape third-party designs or include
-private documents.
+Only use synthetic data, fonts, and assets that you own or have permission to use.
+Do not scrape third-party designs or include private documents.
 
 ## Train
 
-    python -m ml.train --manifest data/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --device auto
+    python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --device auto
 
-For a 16 GB NVIDIA GPU, start with 256x256 crops and batch size 4-8, then measure
+For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then measure
 peak VRAM. CPU training works but may be slow. The script writes a checkpoint and
 JSON report. Training loss alone does not establish visual quality.
 
