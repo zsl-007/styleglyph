@@ -7,6 +7,7 @@ try:
     from ml.synthetic_data import generate_dataset
     from ml.train import train
     from ml.inference import load_generator, render
+    from ml.evaluate import evaluate
 except ImportError:
     torch=None
 
@@ -35,5 +36,8 @@ class ConditionalPipelineTests(unittest.TestCase):
             with torch.inference_mode():
                 result=render(model,torch.rand(1,3,64,64),torch.rand(1,1,64,64))
             self.assertEqual(tuple(result.shape),(1,3,64,64))
+            metrics=evaluate(checkpoint,str(manifest),device="cpu",batch_size=2)
+            self.assertEqual(metrics["samples"],5)
+            self.assertGreaterEqual(metrics["mae"],0)
 
 if __name__=="__main__": unittest.main()

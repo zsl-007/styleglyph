@@ -52,3 +52,13 @@ After training a checkpoint, measure the target host rather than assuming a batc
 The report records latency, throughput and peak allocated CUDA memory for each
 configuration. Use the actual target GPU and leave headroom for the application,
 driver and other processes. CPU mode is available for functional smoke checks.
+
+## Evaluate on a separate held-out set
+
+Keep a separate manifest that was not used for training and run:
+
+    python -m ml.evaluate --checkpoint checkpoints/styleglyph.pt --manifest data/held-out/manifest.jsonl --device cuda --output evaluation-report.json
+
+The report includes pixel MAE, foreground/background MAE and PSNR. These are diagnostic
+pixel metrics, not perceptual style similarity scores. Review generated samples visually
+on representative authorized designs before considering a model usable.

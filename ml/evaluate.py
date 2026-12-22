@@ -1,0 +1,47 @@
+"""Evaluate a local checkpoint on a separate authorized held-out manifest."""
+from __future__ import annotations
+import argparse
+import json
+import math
+from pathlib import Path
+import torch
+from torch.utils.data import DataLoader
+from ml.dataset import PairedGlyphDataset
+from ml.inference import load_generator,render
+
+def evaluate(checkpoint,manifest,device="auto",batch_size=8):
+    if batch_size<1: raise ValueError("batch_size must be positive")
+    selected=("cuda" if torch.cuda.is_available() else "cpu") if device=="auto" else device
+    if selected.startswith("cuda") and not torch.cuda.is_available(): raise RuntimeError("CUDA requested but unavailable")
+    dataset=PairedGlyphDataset(manifest)
+    loader=DataLoader(dataset,batch_size=batch_size,shuffle=False,num_workers=0)
+    model=load_generator(checkpoint,device=selected)
+    total_abs=0.0; total_pixels=0; fg_abs=0.0; fg_pixels=0; bg_abs=0.0; bg_pixels=0; psnr_values=[]
+    with torch.inference_mode():
+        for batch in loader:
+            style=batch["style_rgb"].to(selected); mask=batch["glyph_mask"].to(selected); target=batch["target_rgb"].to(selected)
+            prediction=render(model,style,mask).clamp(0,1)
+            error=(prediction-target).abs()
+            total_abs+=float(error.sum()); total_pixels+=error.numel()
+            foreground=(mask>0.5).expand_as(error)
+            background=~foreground
+            fg_abs+=float(error.masked_select(foreground).sum()); fg_pixels+=int(foreground.sum())
+            bg_abs+=float(error.masked_select(background).sum()); bg_pixels+=int(background.sum())
+            mse=((prediction-target)**2).flatten(1).mean(1).clamp_min(1e-12)
+            psnr_values.extend((10.0*torch.log10(1.0/mse)).cpu().tolist())
+    return {"schema":"styleglyph.evaluation.v1","checkpoint":Path(checkpoint).name,
+        "samples":len(dataset),"mae":total_abs/max(total_pixels,1),
+        "foreground_mae":fg_abs/max(fg_pixels,1),"background_mae":bg_abs/max(bg_pixels,1),
+        "mean_psnr_db":sum(psnr_values)/max(len(psnr_values),1),
+        "warning":"Pixel metrics are not a perceptual style-transfer score; evaluate representative real samples visually."}
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint",required=True); parser.add_argument("--manifest",required=True)
+    parser.add_argument("--device",choices=("auto","cpu","cuda"),default="auto")
+    parser.add_argument("--batch-size",type=int,default=8); parser.add_argument("--output",default="evaluation-report.json")
+    args=parser.parse_args()
+    report=evaluate(args.checkpoint,args.manifest,args.device,args.batch_size)
+    Path(args.output).write_text(json.dumps(report,indent=2),encoding="utf-8")
+    print(json.dumps(report,indent=2))
+if __name__=="__main__": main()
