@@ -1,0 +1,19 @@
+# Build this image on a machine with a pre-populated, target-compatible ./wheelhouse.
+# The wheelhouse must include requirements.txt dependencies and the selected CPU/CUDA PyTorch wheels.
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_INDEX=1 PIP_FIND_LINKS=/wheelhouse
+WORKDIR /app
+COPY wheelhouse /wheelhouse
+COPY requirements.txt ml-requirements.txt ./
+RUN python -m pip install --no-index --find-links=/wheelhouse -r requirements.txt \
+    && python -m pip install --no-index --find-links=/wheelhouse -r ml-requirements.txt
+COPY . .
+RUN mkdir -p static/uploads static/outputs checkpoints \
+    && groupadd --system styleglyph \
+    && useradd --system --gid styleglyph --home-dir /app styleglyph \
+    && chown -R styleglyph:styleglyph /app
+USER styleglyph
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+CMD ["python", "-m", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]

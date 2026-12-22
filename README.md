@@ -39,3 +39,20 @@ Synthetic regression tests cover feature extraction, glyph structure, visible ma
 The included `Dockerfile` builds the base web application and its non-PyTorch dependencies. It does not bundle PyTorch, CUDA, a trained checkpoint, fonts, or user datasets. For neural generation, install a PyTorch wheel that matches the target host/driver using the official PyTorch installation selector, then set `STYLEGLYPH_CHECKPOINT` to a locally trained checkpoint. The application is offline at inference time; package installation and model/data preparation must be staged beforehand. `/api/health` reports runtime, PyTorch availability, checkpoint availability, and whether the neural path is ready. A successful health response alone does not mean model quality has been accepted.
 
 For an offline host, on a connected machine with the same OS, Python version, and CPU/CUDA target, download the base dependencies and the selected PyTorch wheel into a wheelhouse, transfer that directory through your approved process, then install with `python -m pip install --no-index --find-links wheelhouse -r requirements.txt` and the matching local PyTorch wheel. Do not mix CPU and CUDA wheels. Keep checkpoints and authorized data outside the source repository.
+
+### Offline Docker deployment
+
+The standard `Dockerfile` is the lightweight web/API image. For a fully offline neural image, prepare a Linux x86_64 wheelhouse on a connected machine that matches the target Python 3.11 environment. Include all base requirements and a PyTorch wheel set matching the target CPU or CUDA runtime. Use the official PyTorch installation selector to choose the correct CPU/CUDA index; do not copy Windows wheels into a Linux image.
+
+Example for a CUDA wheel set (replace the index with the one compatible with the target NVIDIA driver):
+
+    mkdir wheelhouse
+    python -m pip download -r requirements.txt --dest wheelhouse
+    python -m pip download --index-url https://download.pytorch.org/whl/<cuda-index> torch --dest wheelhouse
+    docker build -f Dockerfile.offline -t styleglyph:offline .
+
+Transfer the built image with `docker save` / `docker load` and transfer the locally trained checkpoint separately. The offline Docker build also requires the `python:3.11-slim` base image to be present in the local Docker cache. Run on a GPU host with NVIDIA Container Toolkit:
+
+    docker run --rm --gpus all -p 8000:8000 -e STYLEGLYPH_CHECKPOINT=/models/styleglyph.pt -v ./checkpoints:/models:ro -v ./static/outputs:/app/static/outputs styleglyph:offline
+
+For a CPU-only host, prepare CPU PyTorch wheels and omit `--gpus all`. Keep the model checkpoint and licensed fonts mounted read-only where possible; preserve the output directory so marked previews and audit records remain available. A successful container health check verifies service liveness only, not model quality or GPU performance.
