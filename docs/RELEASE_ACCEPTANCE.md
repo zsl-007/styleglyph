@@ -8,6 +8,16 @@ The repository contains a working analysis/preview API, an experimental conditio
 
 The current automated checks cover Python 3.11/3.12 unit tests, CPU model/training smoke tests, the base container, and a network-disabled offline CPU container build. These checks establish software-path integrity; they do not establish perceptual quality or target-GPU performance.
 
+## Latest verified engineering baseline
+
+Commit `bd10a82a980713babce44c9e9097bb3601cccfea` on `feature/conditional-generation` passed all required workflows on 2026-12-22:
+
+- Tests: [run 50992123433](https://github.com/zsl-007/styleglyph/actions/runs/50992123433) — Python 3.11 and 3.12 jobs succeeded.
+- Optional ML: [run 50992123381](https://github.com/zsl-007/styleglyph/actions/runs/50992123381) — CPU model/training smoke and dataset manifest validation succeeded.
+- Containers: [run 50992123425](https://github.com/zsl-007/styleglyph/actions/runs/50992123425) — base and network-disabled offline image build/health jobs succeeded.
+
+This is engineering-candidate evidence only; it does not replace real-asset model-quality review or target-GPU acceptance.
+
 ## Automated checks
 
 The GitHub Actions workflows are the reproducible source of truth:

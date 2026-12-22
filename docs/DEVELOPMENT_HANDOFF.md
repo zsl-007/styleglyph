@@ -1,6 +1,6 @@
 # Development handoff
 
-Last fully verified baseline: `f9764f561c4be536fcdaa2cf71d1d2af26f654c6` on `feature/conditional-generation` (2026-12-22). The subsequent validation-tightening commit `ac3365e` is awaiting its own CI; refresh this snapshot after that CI completes.
+Last fully verified baseline: `bd10a82a980713babce44c9e9097bb3601cccfea` on `feature/conditional-generation` (2026-12-22). All three workflows for this exact commit completed successfully.
 This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
 
 ## 1. Product scope and current truth
@@ -13,17 +13,19 @@ Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This p
 
 ## 2. Verified baseline
 
-At commit `f9764f561c4be536fcdaa2cf71d1d2af26f654c6`:
+At commit `bd10a82a980713babce44c9e9097bb3601cccfea`:
 
-- GitHub Actions `tests` run `50990424004`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
-- `optional-ml-smoke` run `50990424294`: completed, success (CPU PyTorch conditional model/training pipeline smoke and explicit `tests/test_dataset.py` manifest validation suite).
-- `container-smoke` run `50990424051`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health; both jobs and all steps succeeded).
+- GitHub Actions `tests` run `50992123433`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
+- `optional-ml-smoke` run `50992123381`: completed, success (CPU PyTorch conditional model/training pipeline smoke and explicit `tests/test_dataset.py` manifest validation suite).
+- `container-smoke` run `50992123425`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health; both jobs and all steps succeeded).
 - API validation covers upload type/size, generation parameter validation, missing checkpoint behavior, marked output/audit pairing and cleanup of its own test artifacts.
 - Preview image and audit creation now use a shared failure-cleanup helper: if audit creation fails, the just-written preview and partial audit are removed. Regression coverage is in `tests/test_api.py`.
 - `ml/prepare_pairs.py` restricts CSV image paths to existing files beneath the CSV directory, rejecting absolute paths, traversal and resolved symlink escapes.
 - `ml/dataset.py` validates JSONL object/schema, explicit authorization, non-empty `source_id`, relative in-root sample paths and NPZ tensor keys/shapes/ranges; symlink escapes and malformed records are rejected.
 - The dataset manifest tests were previously not part of either default test execution (without torch) or the optional ML workflow. Commit `2485977` added an explicit unittest invocation to `.github/workflows/ml-smoke.yml`, closing that CI coverage gap.
 - Output retention is dry-run by default, only removes aged preview PNGs with a companion audit JSON, and never deletes audit JSON.
+
+The immediately preceding code commit `ac3365e9201d98064a4adaf033d758cce1bdf6e7` also has successful tests (`50992048765`), optional ML (`50992048775`) and container (`50992048728`) workflows. The `bd10a82` run jobs all completed successfully: Python 3.11/3.12, CPU model smoke, base Docker and offline image.
 
 These results satisfy the repository's **engineering-candidate** software/CI gate. They are not target GPU or real-design quality acceptance.
 

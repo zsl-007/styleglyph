@@ -2,6 +2,9 @@
 
 ## Unreleased — reliability and validation hardening
 
+- Confirmed commit `bd10a82a980713babce44c9e9097bb3601cccfea`: Python 3.11/3.12 tests/API smoke (`50992123433`), CPU ML/model and dataset validation (`50992123381`), and base/offline network-disabled Docker checks (`50992123425`) all passed.
+- Confirmed the preceding code commit `ac3365e9201d98064a4adaf033d758cce1bdf6e7` also passed all three workflows (`50992048765`, `50992048775`, `50992048728`).
+
 - Added failure cleanup for preview artifact persistence: failed audit creation no longer leaves an unpaired preview image; API regression test covers the failure path.
 - Tightened training argument validation for finite positive learning rate, valid validation fraction and supported base-channel width.
 - Tightened NPZ dataset loading to require exactly the three declared arrays, rejecting unexpected payload entries.
