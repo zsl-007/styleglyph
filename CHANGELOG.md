@@ -2,6 +2,9 @@
 
 ## Unreleased — reliability and validation hardening
 
+- Verified latest code baseline `a50e082abeff079a503934e744be8fb06770cc5c`: Python 3.11/3.12 tests/API smoke (`50994034769`), CPU ML/model and dataset validation (`50994034570`), and base/offline network-disabled Docker checks (`50994034525`) all passed.
+- Hardened checkpoint loading with schema, model-config and tensor state-dictionary validation; aligned training/inference channel bounds to 8–256 in multiples of 8.
+
 - Confirmed commit `bd10a82a980713babce44c9e9097bb3601cccfea`: Python 3.11/3.12 tests/API smoke (`50992123433`), CPU ML/model and dataset validation (`50992123381`), and base/offline network-disabled Docker checks (`50992123425`) all passed.
 - Confirmed the preceding code commit `ac3365e9201d98064a4adaf033d758cce1bdf6e7` also passed all three workflows (`50992048765`, `50992048775`, `50992048728`).
 

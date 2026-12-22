@@ -10,13 +10,13 @@ The current automated checks cover Python 3.11/3.12 unit tests, CPU model/traini
 
 ## Latest verified engineering baseline
 
-Commit `bd10a82a980713babce44c9e9097bb3601cccfea` on `feature/conditional-generation` passed all required workflows on 2026-12-22:
+Commit `a50e082abeff079a503934e744be8fb06770cc5c` on `feature/conditional-generation` passed all required workflows on 2026-12-22:
 
-- Tests: [run 50992123433](https://github.com/zsl-007/styleglyph/actions/runs/50992123433) — Python 3.11 and 3.12 jobs succeeded.
-- Optional ML: [run 50992123381](https://github.com/zsl-007/styleglyph/actions/runs/50992123381) — CPU model/training smoke and dataset manifest validation succeeded.
-- Containers: [run 50992123425](https://github.com/zsl-007/styleglyph/actions/runs/50992123425) — base and network-disabled offline image build/health jobs succeeded.
+- Tests: [run 50994034769](https://github.com/zsl-007/styleglyph/actions/runs/50992123433) — Python 3.11 and 3.12 jobs succeeded.
+- Optional ML: [run 50994034570](https://github.com/zsl-007/styleglyph/actions/runs/50992123381) — CPU model/training smoke and dataset manifest validation succeeded.
+- Containers: [run 50994034525](https://github.com/zsl-007/styleglyph/actions/runs/50992123425) — base and network-disabled offline image build/health jobs succeeded.
 
-This is engineering-candidate evidence only; it does not replace real-asset model-quality review or target-GPU acceptance.
+This commit also aligns training and inference `base_channels` bounds (8–256, multiples of 8) and validates checkpoint schema/configuration/state-dict payloads before loading. This is engineering-candidate evidence only; it does not replace real-asset model-quality review or target-GPU acceptance.
 
 ## Automated checks
 
