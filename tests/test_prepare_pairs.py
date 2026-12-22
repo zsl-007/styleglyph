@@ -8,7 +8,7 @@ from ml.prepare_pairs import prepare_pairs
 
 
 class PreparePairsTests(unittest.TestCase):
-    def _fixture(self, root, authorization="true", mismatch=False):
+    def _fixture(self, root, authorization="true", mismatch=False, source_id="sample-1"):
         style = Image.new("RGB", (80, 60), (30, 50, 80))
         mask = Image.new("L", (80, 60), 0)
         ImageDraw.Draw(mask).rectangle((20, 15, 60, 45), fill=255)
@@ -20,7 +20,7 @@ class PreparePairsTests(unittest.TestCase):
             writer = csv.DictWriter(stream, fieldnames=["style_image", "glyph_mask", "target_image", "authorization", "source_id"])
             writer.writeheader()
             writer.writerow({"style_image": "style.png", "glyph_mask": "mask.png", "target_image": "target.png",
-                             "authorization": authorization, "source_id": "sample-1"})
+                             "authorization": authorization, "source_id": source_id})
 
     def test_prepares_aligned_authorized_images(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -29,6 +29,7 @@ class PreparePairsTests(unittest.TestCase):
             manifest = prepare_pairs(root / "pairs.csv", root / "out", size=64)
             row = __import__("json").loads(manifest.read_text(encoding="utf-8").splitlines()[0])
             self.assertTrue(row["authorization"])
+            self.assertEqual(row["source_id"], "sample-1")
             with np.load(root / "out" / row["file"], allow_pickle=False) as data:
                 self.assertEqual(data["style_rgb"].shape, (3, 64, 64))
                 self.assertEqual(data["glyph_mask"].shape, (1, 64, 64))
@@ -40,6 +41,13 @@ class PreparePairsTests(unittest.TestCase):
             root = Path(tmp)
             self._fixture(root, authorization="false")
             with self.assertRaisesRegex(ValueError, "authorization=true"):
+                prepare_pairs(root / "pairs.csv", root / "out", size=64)
+
+    def test_requires_nonempty_source_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._fixture(root, source_id="")
+            with self.assertRaisesRegex(ValueError, "non-empty source_id"):
                 prepare_pairs(root / "pairs.csv", root / "out", size=64)
 
     def test_rejects_misaligned_pairs(self):

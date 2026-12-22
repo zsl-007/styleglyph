@@ -1,6 +1,6 @@
 """Prepare aligned, explicitly authorized real-image pairs for local training.
 
-CSV columns: style_image,glyph_mask,target_image,authorization[,source_id].
+CSV columns: style_image,glyph_mask,target_image,authorization,source_id.
 All paths are resolved relative to the CSV file. No network access is used.
 """
 from __future__ import annotations
@@ -21,12 +21,15 @@ def prepare_pairs(csv_path: str | Path, output_dir: str | Path, size: int = 128)
     records = []
     with source_csv.open("r", encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
-        required = {"style_image", "glyph_mask", "target_image", "authorization"}
+        required = {"style_image", "glyph_mask", "target_image", "authorization", "source_id"}
         if not reader.fieldnames or not required.issubset(reader.fieldnames):
-            raise ValueError("CSV must contain style_image,glyph_mask,target_image,authorization columns")
+            raise ValueError("CSV must contain style_image,glyph_mask,target_image,authorization,source_id columns")
         for line_no, row in enumerate(reader, 2):
             if str(row.get("authorization", "")).strip().lower() not in ("true", "1", "yes"):
                 raise ValueError(f"CSV line {line_no} must explicitly declare authorization=true")
+            source_id = str(row.get("source_id", "")).strip()
+            if not source_id:
+                raise ValueError(f"CSV line {line_no} must provide a non-empty source_id for leakage-safe validation")
             paths = [source_csv.parent / str(row[key]).strip() for key in ("style_image", "glyph_mask", "target_image")]
             if any(not p.is_file() for p in paths):
                 missing = next(p for p in paths if not p.is_file())
@@ -55,11 +58,8 @@ def prepare_pairs(csv_path: str | Path, output_dir: str | Path, size: int = 128)
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             np.savez_compressed(destination, **arrays)
-            records.append({
-                "file": relative.as_posix(), "authorization": True,
-                "source_id": str(row.get("source_id", "")).strip() or f"csv-line-{line_no}",
-                "source_type": "user_supplied_authorized_pair",
-            })
+            records.append({"file": relative.as_posix(), "authorization": True,
+                            "source_id": source_id, "source_type": "user_supplied_authorized_pair"})
     if not records:
         raise ValueError("CSV contains no authorized paired samples")
     manifest = root / "manifest.jsonl"
