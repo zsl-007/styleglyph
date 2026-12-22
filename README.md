@@ -1,37 +1,22 @@
-# styleglyph
+# StyleGlyph
 
-#### 介绍
-无痕字匠
+StyleGlyph is an experimental image-region analysis and design-preview project. The current MVP uses FastAPI, Pillow and OpenCV. It is not yet a diffusion-based font-generation system.
 
-#### 软件架构
-软件架构说明
+## First development iteration
 
+- processing/style_features.py extracts descriptive visual statistics: foreground/background color, edge density, blur proxy and approximate stroke width.
+- processing/layout_adapter.py measures text fit with a horizontal-compression limit. It does not paint or alter image pixels.
+- core/provenance.py adds a visible sample mark and JSON audit records containing SHA-256 hashes.
+- tests cover feature extraction and provenance safeguards.
 
-#### 安装教程
+## Output integrity
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+This project is intended for authorized design assets and clearly marked previews. Sample exports must retain a visible SAMPLE / NOT AN OFFICIAL DOCUMENT mark and an audit record. Do not use the software to alter invoices, receipts, identity documents, certificates, or other records in a way that misrepresents their authenticity or meaning.
 
-#### 使用说明
+## Current limitations
 
-1.  xxxx
-2.  xxxx
-3.  xxxx
+No OCR pipeline, learned style encoder, glyph encoder, diffusion model, or neural inpainting model is integrated yet. Extracted statistics are descriptive features, not learned style embeddings. The layout helper measures fit; it is not a font-free glyph generator.
 
-#### 参与贡献
+## Tests
 
-1.  Fork 本仓库
-2.  新建 Feat_xxx 分支
-3.  提交代码
-4.  新建 Pull Request
-
-
-#### 特技
-
-1.  使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2.  Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3.  你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4.  [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5.  Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6.  Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+Run: python -m unittest discover -s tests -v
