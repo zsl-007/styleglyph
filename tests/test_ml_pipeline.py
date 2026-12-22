@@ -3,6 +3,7 @@ import unittest
 import io
 import os
 import json
+import hashlib
 from pathlib import Path
 from unittest.mock import patch
 try:
@@ -12,6 +13,7 @@ try:
     from ml.train import train, grouped_split_indices
     from ml.inference import load_generator, render
     from ml.evaluate import evaluate
+    from ml.benchmark import benchmark
 except ImportError:
     torch=None
 
@@ -47,6 +49,12 @@ class ConditionalPipelineTests(unittest.TestCase):
             grouped_split_indices([{"file": "a", "source_id": "same"},
                                    {"file": "b", "source_id": "same"}])
 
+    def test_benchmark_rejects_invalid_parameters_before_loading_checkpoint(self):
+        with self.assertRaisesRegex(ValueError,"iterations must be positive"):
+            benchmark("not-needed.pt",iterations=0)
+        with self.assertRaisesRegex(ValueError,"batch sizes"):
+            benchmark("not-needed.pt",batches=())
+
     def test_synthetic_train_checkpoint_and_offline_inference(self):
         font_path=find_test_font()
         if font_path is None:
@@ -69,6 +77,9 @@ class ConditionalPipelineTests(unittest.TestCase):
             metrics=evaluate(checkpoint,str(manifest),device="cpu",batch_size=2)
             self.assertEqual(metrics["samples"],5)
             self.assertGreaterEqual(metrics["mae"],0)
+            self.assertEqual(metrics["checkpoint_sha256"],hashlib.sha256(checkpoint.read_bytes()).hexdigest())
+            self.assertEqual(metrics["manifest_sha256"],hashlib.sha256(manifest.read_bytes()).hexdigest())
+            self.assertEqual(metrics["device"],"cpu")
             from fastapi.testclient import TestClient
             from app import app
             image=Image.new("RGB",(96,96),"white")

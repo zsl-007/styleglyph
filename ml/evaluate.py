@@ -1,13 +1,22 @@
 """Evaluate a local checkpoint on a separate authorized held-out manifest."""
 from __future__ import annotations
 import argparse
+import hashlib
 import json
-import math
 from pathlib import Path
 import torch
 from torch.utils.data import DataLoader
 from ml.dataset import PairedGlyphDataset
 from ml.inference import load_generator,render
+
+
+def _sha256(path):
+    digest=hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 
 def evaluate(checkpoint,manifest,device="auto",batch_size=8):
     if batch_size<1: raise ValueError("batch_size must be positive")
@@ -30,10 +39,13 @@ def evaluate(checkpoint,manifest,device="auto",batch_size=8):
             mse=((prediction-target)**2).flatten(1).mean(1).clamp_min(1e-12)
             psnr_values.extend((10.0*torch.log10(1.0/mse)).cpu().tolist())
     return {"schema":"styleglyph.evaluation.v1","checkpoint":Path(checkpoint).name,
-        "samples":len(dataset),"mae":total_abs/max(total_pixels,1),
+        "checkpoint_sha256":_sha256(checkpoint),"manifest_sha256":_sha256(manifest),
+        "device":selected,"batch_size":batch_size,"samples":len(dataset),
+        "mae":total_abs/max(total_pixels,1),
         "foreground_mae":fg_abs/max(fg_pixels,1),"background_mae":bg_abs/max(bg_pixels,1),
         "mean_psnr_db":sum(psnr_values)/max(len(psnr_values),1),
         "warning":"Pixel metrics are not a perceptual style-transfer score; evaluate representative real samples visually."}
+
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

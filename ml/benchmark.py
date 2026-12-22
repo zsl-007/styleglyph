@@ -7,14 +7,19 @@ from pathlib import Path
 import torch
 from ml.inference import load_generator,render
 
+
 def benchmark(checkpoint,device="auto",sizes=(128,256),batches=(1,2,4,8),iterations=5):
+    if iterations<1: raise ValueError("iterations must be positive")
+    if not sizes or any(size<4 or size%4 for size in sizes):
+        raise ValueError("benchmark sizes must be non-empty, at least 4, and divisible by 4")
+    if not batches or any(batch_size<1 for batch_size in batches):
+        raise ValueError("benchmark batch sizes must be non-empty and positive")
     selected=("cuda" if torch.cuda.is_available() else "cpu") if device=="auto" else device
     if selected.startswith("cuda") and not torch.cuda.is_available():
         raise RuntimeError("CUDA benchmark requested but CUDA is unavailable")
     model=load_generator(checkpoint,device=selected)
     results=[]
     for size in sizes:
-        if size%4: raise ValueError("benchmark sizes must be divisible by 4")
         for batch_size in batches:
             style=torch.rand(batch_size,3,size,size,device=selected)
             mask=torch.rand(batch_size,1,size,size,device=selected)
@@ -39,6 +44,7 @@ def benchmark(checkpoint,device="auto",sizes=(128,256),batches=(1,2,4,8),iterati
     return {"schema":"styleglyph.benchmark.v1","device":selected,"results":results,
             "note":"Measure on the target machine; allocated VRAM excludes some driver/context overhead."}
 
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint",required=True)
@@ -48,9 +54,10 @@ def main():
     parser.add_argument("--iterations",type=int,default=5)
     parser.add_argument("--output",default="benchmark-report.json")
     args=parser.parse_args()
-    if args.iterations<1 or any(n<1 for n in args.batches):
-        parser.error("iterations and batch sizes must be positive")
-    report=benchmark(args.checkpoint,args.device,args.sizes,args.batches,args.iterations)
+    try:
+        report=benchmark(args.checkpoint,args.device,args.sizes,args.batches,args.iterations)
+    except ValueError as exc:
+        parser.error(str(exc))
     Path(args.output).write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
 if __name__=="__main__": main()
