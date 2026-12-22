@@ -15,3 +15,9 @@ static/outputs/*
 # Test artifacts
 .coverage
 .pytest_cache/
+# Local training data, checkpoints and benchmark output
+data/
+checkpoints/
+*.pt
+*.pth
+benchmark-report.json
