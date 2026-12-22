@@ -8,7 +8,7 @@ StyleGlyph is an experimental tool for analyzing authorized design assets and cr
 - `POST /api/structure`: connected components, contour summary, bounding box, aspect ratios and projections.
 - `POST /api/layout`: measures text fit using a configured local font.
 - `POST /api/edit`: creates a design preview with a visible SAMPLE PREVIEW mark and SHA-256 audit JSON record. Diagnostics are pixel-level heuristics, not perceptual scores.
-- Optional `ml/` package: experimental reference-conditioned neural generator, synthetic paired-data generator, authorized manifest loader, training CLI and offline checkpoint inference loader. No pretrained weights are included. `POST /api/generate` can run a locally configured checkpoint and always stamps/audits the result.
+- Optional `ml/` package: experimental reference-conditioned neural generator, synthetic paired-data generator, authorized manifest loader, training CLI and offline checkpoint inference loader. No pretrained weights are included. The web UI exposes a separate experimental generation control; it calls `POST /api/generate` and always stamps/audits the result.
 
 ## Run locally
 
