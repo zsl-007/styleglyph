@@ -60,25 +60,30 @@ class ConditionalPipelineTests(unittest.TestCase):
         if font_path is None:
             self.skipTest("No test font is installed on this runner")
         with tempfile.TemporaryDirectory() as tmp:
-            manifest=generate_dataset(Path(tmp)/"data",[str(font_path)],count=5,size=64,seed=11)
-            records=[json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+            train_manifest=generate_dataset(Path(tmp)/"train-data",[str(font_path)],count=5,size=64,seed=11)
+            heldout_manifest=generate_dataset(Path(tmp)/"heldout-data",[str(font_path)],count=3,size=64,seed=991)
+            records=[json.loads(line) for line in train_manifest.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len({r["source_id"] for r in records}),5)
-            checkpoint=train(str(manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu",base_channels=8)
+            checkpoint=train(str(train_manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu",base_channels=8)
             self.assertTrue(checkpoint.is_file())
             self.assertTrue(checkpoint.with_suffix(".pt.json").is_file())
             report=json.loads(checkpoint.with_suffix(".pt.json").read_text(encoding="utf-8"))
             self.assertEqual(report["split_strategy"],"source_id_group_holdout")
             self.assertGreater(report["train_source_groups"],0)
             self.assertGreater(report["validation_source_groups"],0)
+            self.assertEqual(report["training_manifest_sha256"],hashlib.sha256(train_manifest.read_bytes()).hexdigest())
             model=load_generator(checkpoint,device="cpu")
             with torch.inference_mode():
                 result=render(model,torch.rand(1,3,64,64),torch.rand(1,1,64,64))
             self.assertEqual(tuple(result.shape),(1,3,64,64))
-            metrics=evaluate(checkpoint,str(manifest),device="cpu",batch_size=2)
-            self.assertEqual(metrics["samples"],5)
+            with self.assertRaisesRegex(ValueError,"training manifest"):
+                evaluate(checkpoint,str(train_manifest),device="cpu",batch_size=2)
+            metrics=evaluate(checkpoint,str(heldout_manifest),device="cpu",batch_size=2)
+            self.assertEqual(metrics["samples"],3)
+            self.assertEqual(metrics["source_groups"],3)
             self.assertGreaterEqual(metrics["mae"],0)
             self.assertEqual(metrics["checkpoint_sha256"],hashlib.sha256(checkpoint.read_bytes()).hexdigest())
-            self.assertEqual(metrics["manifest_sha256"],hashlib.sha256(manifest.read_bytes()).hexdigest())
+            self.assertEqual(metrics["manifest_sha256"],hashlib.sha256(heldout_manifest.read_bytes()).hexdigest())
             self.assertEqual(metrics["device"],"cpu")
             from fastapi.testclient import TestClient
             from app import app

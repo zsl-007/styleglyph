@@ -1,6 +1,7 @@
 """Train on explicitly authorized paired NPZ samples with source-group holdout."""
 from __future__ import annotations
 import argparse
+import hashlib
 import json
 import random
 from pathlib import Path
@@ -10,13 +11,20 @@ from ml.dataset import PairedGlyphDataset
 from ml.model import StyleGlyphNet
 
 
+def _sha256(path):
+    digest=hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def grouped_split_indices(records, validation_fraction=0.1, seed=2026):
     """Split by source_id so crops from one source cannot leak across train/validation."""
     if not 0 < validation_fraction < 0.5:
         raise ValueError("validation_fraction must be between 0 and 0.5")
     groups = {}
     for index, record in enumerate(records):
-        # Missing IDs are treated as independent samples rather than one shared null group.
         group = str(record.get("source_id") or record.get("file") or f"sample-{index}")
         groups.setdefault(group, []).append(index)
     names = sorted(groups)
@@ -85,12 +93,16 @@ def train(manifest, output, epochs=20, batch_size=8, learning_rate=2e-4, device=
     model.load_state_dict(best_state)
     destination = Path(output)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    source_ids = sorted({str(record.get("source_id") or record.get("file")) for record in dataset.records})
+    manifest_hash = _sha256(manifest)
     training = {"epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate,
                 "device": selected, "samples": len(dataset), "train_samples": len(train_set),
                 "validation_samples": len(val_set), "train_source_groups": len({dataset.records[i].get("source_id") or dataset.records[i].get("file") for i in train_indices}),
                 "validation_source_groups": len({dataset.records[i].get("source_id") or dataset.records[i].get("file") for i in val_indices}),
                 "split_strategy": "source_id_group_holdout", "history": history,
-                "best_validation_loss": best_val}
+                "best_validation_loss": best_val,
+                "training_manifest_sha256": manifest_hash,
+                "training_source_ids": source_ids}
     torch.save({"schema": "styleglyph.checkpoint.v1", "model": model.state_dict(),
                 "model_config": {"base_channels": base_channels}, "training": training,
                 "status": "trained_experimental_checkpoint"}, destination)
