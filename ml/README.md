@@ -19,7 +19,7 @@ real-world lettering or complex art textures.
 
 ## Prepare real authorized paired samples
 
-Create a CSV with columns `style_image,glyph_mask,target_image,authorization,source_id`. Each row references three aligned local images of identical dimensions: a style-reference crop, a grayscale target glyph mask, and the desired target crop. Paths are relative to the CSV file. Set `authorization` to `true` only when you have rights and permission to use all three assets. A non-empty `source_id` is required: use the same ID for all crops derived from the same original design so group-based validation can keep them together. The converter checks alignment, resizes the pair, and writes the NPZ/JSONL format consumed by training:
+Create a CSV with columns `style_image,glyph_mask,target_image,authorization,source_id`. Each row references three aligned local images of identical dimensions: a style-reference crop, a grayscale target glyph mask, and the desired target crop. Paths are relative to the CSV file. Set `authorization` to `true` only when you have rights and permission to use all three assets. A non-empty `source_id` is required: use the same ID for all crops derived from the same original design so group-based validation can keep them together. The converter checks alignment, resizes the pair, and writes the NPZ/JSONL format consumed by training. Input paths must be relative to the CSV directory, resolve to existing files, and remain within that directory; absolute paths, `..` traversal and symlink escapes are rejected:
 
     python -m ml.prepare_pairs --csv data/paired-inputs.csv --output data/paired --size 128
 
@@ -36,6 +36,8 @@ Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
     python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --base-channels 32 --device auto
 
 Training splits by `source_id` groups, not individual rows, so samples from one source cannot appear in both train and validation subsets. Each synthetic record receives a distinct generated source ID; real-data CSV rows should share a source ID when they originate from the same underlying design. At least two distinct source groups are required. The split is deterministic. Training saves the best source-group validation checkpoint and a JSON loss history.
+
+The dataset loader rejects malformed/non-object JSONL rows, missing or non-true authorization, empty/non-string source IDs, absolute or escaping sample paths, missing files, unexpected NPZ keys, invalid tensor shapes and non-finite/out-of-range values. NPZ loading disables pickle. These checks are defense-in-depth; authorization remains an operator declaration, not independent legal verification.
 
 Inputs must have dimensions divisible by four. For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then measure peak VRAM. For a smaller CPU smoke run, try `--base-channels 8 --size 64 --count 32`; CPU training remains much slower than GPU training. Synthetic validation loss does not establish visual quality on real lettering.
 

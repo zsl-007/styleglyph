@@ -1,6 +1,6 @@
 # Development handoff
 
-Last verified baseline: `396246086c4c1fddd16a13df562a2f85e5d4d81a` on `feature/conditional-generation` (2026-12-22).
+Last verified baseline before this documentation update: `2485977db8efb8336556d14cfa0da0772c1077ba` on `feature/conditional-generation` (2026-12-22). Update this snapshot again after the documentation commit's CI completes.
 This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
 
 ## 1. Product scope and current truth
@@ -13,12 +13,15 @@ Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This p
 
 ## 2. Verified baseline
 
-At commit `396246086c4c1fddd16a13df562a2f85e5d4d81a`:
+At commit `2485977db8efb8336556d14cfa0da0772c1077ba`:
 
-- GitHub Actions `tests` run `50985362612`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
-- `optional-ml-smoke` run `50985362613`: completed, success (CPU PyTorch conditional model and training pipeline smoke).
-- `container-smoke` run `50985362563`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health).
+- GitHub Actions `tests` run `50987004650`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
+- `optional-ml-smoke` run `50987004719`: completed, success (CPU PyTorch conditional model/training pipeline smoke and explicit `tests/test_dataset.py` manifest validation suite).
+- `container-smoke` run `50987004802`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health; both jobs and all steps succeeded).
 - API validation covers upload type/size, generation parameter validation, missing checkpoint behavior, marked output/audit pairing and cleanup of its own test artifacts.
+- `ml/prepare_pairs.py` restricts CSV image paths to existing files beneath the CSV directory, rejecting absolute paths, traversal and resolved symlink escapes.
+- `ml/dataset.py` validates JSONL object/schema, explicit authorization, non-empty `source_id`, relative in-root sample paths and NPZ tensor keys/shapes/ranges; symlink escapes and malformed records are rejected.
+- The dataset manifest tests were previously not part of either default test execution (without torch) or the optional ML workflow. Commit `2485977` added an explicit unittest invocation to `.github/workflows/ml-smoke.yml`, closing that CI coverage gap.
 - Output retention is dry-run by default, only removes aged preview PNGs with a companion audit JSON, and never deletes audit JSON.
 
 These results satisfy the repository's **engineering-candidate** software/CI gate. They are not target GPU or real-design quality acceptance.
@@ -33,8 +36,8 @@ These results satisfy the repository's **engineering-candidate** software/CI gat
 - `processing/evaluation.py`: heuristic image diagnostics; not perceptual model scoring.
 - `ml/model.py`: experimental style-reference + glyph-mask conditional network.
 - `ml/synthetic_data.py`: local-font synthetic paired sample generation.
-- `ml/prepare_pairs.py`: conversion of operator-authorized aligned image pairs into training format.
-- `ml/dataset.py`: manifest/NPZ loading and validation.
+- `ml/prepare_pairs.py`: conversion of operator-authorized aligned image pairs into training format; CSV paths are relative, existing and confined to the CSV root.
+- `ml/dataset.py`: strict JSONL authorization/provenance/path validation and NPZ tensor loading.
 - `ml/train.py`: source-group train/validation split and checkpoint training.
 - `ml/inference.py`: local checkpoint inference.
 - `ml/evaluate.py`: independent held-out evaluation with provenance/leakage checks.
@@ -94,6 +97,7 @@ Completed and CI-verified at the baseline above:
 3. CPU PyTorch model/training/inference smoke path.
 4. Base Docker build/health plus network-disabled offline CPU PyTorch image build/health.
 5. Dry-run-first preview retention utility and current operator/agent/release documentation.
+6. Dataset manifest tests are explicitly run in CPU ML CI; dataset and paired-CSV paths are confined to their declared roots.
 
 Still required at deployment time:
 1. Run the API smoke suite on the actual operator workstation with the intended licensed font and environment.

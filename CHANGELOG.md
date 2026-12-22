@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — engineering handoff and operational hardening
+## Unreleased — data validation and offline deployment verification
+
+- Hardened paired-data CSV path handling: reject absolute paths, missing files, traversal and resolved symlink escapes outside the CSV directory.
+- Hardened dataset manifests: require JSON objects with explicit authorization and non-empty source IDs; reject malformed JSONL, absolute/traversal/symlink-escaping paths and invalid NPZ tensor arrays.
+- Added the manifest test suite explicitly to the optional CPU PyTorch CI workflow, fixing a test-discovery coverage gap.
+- Verified commit `2485977db8efb8336556d14cfa0da0772c1077ba`: Python 3.11/3.12 tests/API smoke (`50987004650`), CPU ML plus dataset manifest tests (`50987004719`), and base plus network-disabled offline Docker build/health (`50987004802`) all passed.
+
+## Previous engineering handoff batch
 
 - Added `AGENTS.md` and `docs/DEVELOPMENT_HANDOFF.md` for repeatable agent onboarding and project handoff.
 - Added a dry-run-first output retention utility. It only targets aged preview PNGs with a companion audit JSON and never deletes audit records.
