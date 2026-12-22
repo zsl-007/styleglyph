@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 from core.provenance import sha256_file, stamp_sample, write_audit_record
 from processing.layout_adapter import measure_text_fit
 from processing.style_features import extract_style_features
+from processing.glyph_structure import analyze_glyph_structure
 
 BASE=Path(__file__).parent
 STATIC=BASE/"static"; UPLOADS=STATIC/"uploads"; OUTPUTS=STATIC/"outputs"
@@ -55,7 +56,13 @@ async def api_analyze(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...)
     features=extract_style_features(np.asarray(source)[y:y+h,x:x+w])
     return JSONResponse({"image_size":{"width":source.width,"height":source.height},"selection":{"x":x,"y":y,"width":w,"height":h},"style":features.to_dict(),"interpretation":"Descriptive pixel statistics only; not a font or learned style embedding."})
 
-@app.post("/api/layout")
+
+@app.post("/api/structure")
+async def api_structure(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:int=Form(...),h:int=Form(...)):
+    source,_=await read_image(image); x,y,w,h=validate_box(source,x,y,w,h)
+    structure=analyze_glyph_structure(np.asarray(source)[y:y+h,x:x+w])
+    return JSONResponse({"selection":{"x":x,"y":y,"width":w,"height":h},"structure":structure})
+\n@app.post("/api/layout")
 def api_layout(text:str=Form(...),box_width:int=Form(...),box_height:int=Form(...)):
     text=text.strip()
     if not text: raise HTTPException(status_code=422,detail="Text must not be empty.")
@@ -91,7 +98,7 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     marked=stamp_sample(preview)
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
-    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_sha256=sha256_file(output_path),operation="marked_design_preview",sample_marked=True)
+    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview")
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
 HTML_PAGE = r"""<!doctype html>

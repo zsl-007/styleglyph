@@ -25,7 +25,7 @@ class ApiIntegrationTests(unittest.TestCase):
     def test_analyze_rejects_out_of_bounds_selection(self):
         response=self.client.post("/api/analyze",files=self.upload(),data={"x":200,"y":20,"w":80,"h":80})
         self.assertEqual(response.status_code,422)
-    def test_layout_endpoint(self):
+    def test_structure_endpoint(self):\n        response=self.client.post("/api/structure",files=self.upload(),data={"x":20,"y":20,"w":200,"h":80})\n        self.assertEqual(response.status_code,200)\n        self.assertIn("component_count",response.json()["structure"])\n    def test_layout_endpoint(self):
         response=self.client.post("/api/layout",data={"text":"样稿测试","box_width":200,"box_height":80})
         self.assertEqual(response.status_code,200)
         self.assertTrue(response.json()["fits"])
