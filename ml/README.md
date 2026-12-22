@@ -15,7 +15,7 @@ crops with procedural color/grain variation:
 
 The resulting manifest declares each generated sample as synthetic and authorized.
 Synthetic samples validate the training pipeline; they do not prove generalization to
-real-world lettering, and the synthetic renderer does not model every artistic texture.
+real-world lettering or complex art textures.
 
 ## Install
 
@@ -23,24 +23,15 @@ Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
 
     python -m pip install -r ml-requirements.txt
 
-## Dataset contract
-
-The JSONL manifest records NPZ paths and explicit authorization. Each NPZ contains
-float32 arrays in [0,1], channel-first and spatially aligned:
-- style_rgb: [3,H,W], reference style crop
-- glyph_mask: [1,H,W], target glyph structure mask
-- target_rgb: [3,H,W], desired styled glyph crop
-
-Only use synthetic data, fonts, and assets that you own or have permission to use.
-Do not scrape third-party designs or include private documents.
-
-## Train
+## Train with a held-out split
 
     python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/styleglyph.pt --epochs 20 --batch-size 8 --device auto
 
-For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then measure
-peak VRAM. CPU training works but may be slow. The script writes a checkpoint and
-JSON report. Training loss alone does not establish visual quality.
+Training uses a deterministic 90/10 train/validation split and saves the best
+validation checkpoint plus a JSON loss history. Inputs must have dimensions divisible
+by four. For a 16 GB NVIDIA GPU, start with 128-256px crops and batch size 4-8, then
+measure peak VRAM. CPU training works but may be slow. Synthetic validation loss does
+not establish visual quality on real lettering.
 
 ## Offline inference
 
