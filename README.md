@@ -20,7 +20,7 @@ Open http://127.0.0.1:8000. Set `FONT_PATH` to a local font file if needed. CPU 
 
 ## Experimental model
 
-See [ml/README.md](ml/README.md). Generate synthetic training data from local licensed fonts with `python -m ml.synthetic_data --font <font-file> --count 512`. Install PyTorch using `ml-requirements.txt`, then train and load local checkpoints offline.
+See [ml/README.md](ml/README.md). Generate synthetic training data from local licensed fonts with `python -m ml.synthetic_data --font <font-file> --count 512`, or prepare aligned authorized real pairs with `python -m ml.prepare_pairs --csv <pairs.csv> --output data/paired`. Install PyTorch using `ml-requirements.txt`, then train and load local checkpoints offline.
 
 This is an experimental architecture and training pipeline, not a trained product model. Generate data, train a checkpoint, set `STYLEGLYPH_CHECKPOINT` to its local path, and call `POST /api/generate` with an image, target_text and size (128 or 256); optionally provide x/y/w/h for a selected style-reference region. The route returns only a visibly marked and audited sample. A representative authorized dataset, held-out visual evaluation and GPU inference profiling are still required before model-based generation can be considered production-ready. The `/api/edit` endpoint remains the marked Pillow preview path.
 

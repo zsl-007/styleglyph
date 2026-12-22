@@ -17,6 +17,14 @@ The resulting manifest declares each generated sample as synthetic and authorize
 Synthetic samples validate the training pipeline; they do not prove generalization to
 real-world lettering or complex art textures.
 
+## Prepare real authorized paired samples
+
+For real-data training, create a CSV with columns `style_image,glyph_mask,target_image,authorization,source_id`. Each row must reference three aligned local images of identical dimensions: a style-reference crop, a grayscale target glyph mask, and the desired target crop. Paths are relative to the CSV file. Set `authorization` to `true` only when you have the rights and permission to use all three assets. The converter checks alignment, resizes the pair, and writes the same NPZ/JSONL format consumed by training:
+
+    python -m ml.prepare_pairs --csv data/paired-inputs.csv --output data/paired --size 128
+
+Use distinct source designs for training and held-out evaluation; do not place near-duplicate crops from the same source in both sets. The authorization field is a user declaration, not a legal verification service. Keep the original files and your permission records.
+
 ## Install
 
 Install a PyTorch wheel appropriate for the host CPU/CUDA environment:
