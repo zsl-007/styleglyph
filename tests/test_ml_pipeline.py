@@ -78,6 +78,12 @@ class ConditionalPipelineTests(unittest.TestCase):
             self.assertEqual(tuple(result.shape),(1,3,64,64))
             with self.assertRaisesRegex(ValueError,"training manifest"):
                 evaluate(checkpoint,str(train_manifest),device="cpu",batch_size=2)
+            heldout_records=[json.loads(line) for line in heldout_manifest.read_text(encoding="utf-8").splitlines()]
+            heldout_records[0]["source_id"]=records[0]["source_id"]
+            overlap_manifest=heldout_manifest.parent/"overlap.jsonl"
+            overlap_manifest.write_text("".join(json.dumps(row)+"\\n" for row in heldout_records),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"overlaps training data"):
+                evaluate(checkpoint,str(overlap_manifest),device="cpu",batch_size=2)
             metrics=evaluate(checkpoint,str(heldout_manifest),device="cpu",batch_size=2)
             self.assertEqual(metrics["samples"],3)
             self.assertEqual(metrics["source_groups"],3)
@@ -105,5 +111,7 @@ class ConditionalPipelineTests(unittest.TestCase):
             self.assertEqual(audit["metadata"]["device"],"cpu")
             self.assertEqual(len(audit["metadata"]["checkpoint_sha256"]),64)
             self.assertEqual(audit["metadata"]["style_reference_selection"],{"x":8,"y":8,"width":80,"height":80})
+            Path(response.json()["output_url"].lstrip("/")).unlink(missing_ok=True)
+            Path(response.json()["audit_url"].lstrip("/")).unlink(missing_ok=True)
 
 if __name__=="__main__": unittest.main()
