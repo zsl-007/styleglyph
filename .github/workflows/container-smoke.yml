@@ -27,3 +27,34 @@ jobs:
           python -c "import json; d=json.load(open('health.json')); assert d['status']=='ok'; assert d['purpose']=='marked design previews'"
           test "$(docker exec styleglyph-smoke id -u)" != "0"
           curl --fail --silent http://127.0.0.1:8000/ | grep -q 'StyleGlyph'
+
+  offline-image-build-and-health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare Linux CPU wheelhouse
+        run: |
+          python -m pip install --upgrade pip
+          mkdir -p wheelhouse
+          python -m pip download --only-binary=:all: --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt -r ml-requirements.txt --dest wheelhouse
+      - name: Build image without package-index access
+        run: docker build --network=none -f Dockerfile.offline -t styleglyph:offline-smoke .
+      - name: Run offline image and verify CPU PyTorch
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name styleglyph-offline -p 8001:8000 styleglyph:offline-smoke
+          cleanup() { docker logs styleglyph-offline || true; docker rm -f styleglyph-offline || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:8001/api/health > health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python -c "import json; d=json.load(open('health.json')); assert d['status']=='ok'; assert d['torch_available'] is True; assert d['runtime']=='cpu'; assert d['model_ready'] is False"
+          test "$(docker exec styleglyph-offline id -u)" != "0"
+          docker exec styleglyph-offline python -c "import torch; assert not torch.cuda.is_available()"
