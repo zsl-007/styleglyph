@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+
 import numpy as np
 
 try:
@@ -28,6 +29,11 @@ class PairedDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "non-empty string"):
                 PairedGlyphDataset(self._manifest(Path(tmp), {"file": "x.npz", "authorization": True, "source_id": " "}))
 
+    def test_rejects_non_string_source_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "non-empty string"):
+                PairedGlyphDataset(self._manifest(Path(tmp), {"file": "x.npz", "authorization": True, "source_id": 42}))
+
     def test_rejects_unauthorized_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(ValueError, "not authorized"):
@@ -40,6 +46,19 @@ class PairedDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "valid JSON"):
                 PairedGlyphDataset(path)
 
+    def test_rejects_non_object_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.jsonl"
+            path.write_text('["not", "an", "object"]\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "JSON object"):
+                PairedGlyphDataset(path)
+
+    def test_rejects_absolute_sample_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "relative path"):
+                PairedGlyphDataset(self._manifest(root, {"file": str((root / "x.npz").resolve()), "authorization": True, "source_id": "s1"}))
+
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "dataset"
@@ -48,10 +67,28 @@ class PairedDatasetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "inside dataset"):
                 dataset[0]
 
+    def test_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "dataset"
+            root.mkdir()
+            outside = base / "outside.npz"
+            np.savez_compressed(outside,
+                style_rgb=np.zeros((3, 64, 64), dtype=np.float32),
+                glyph_mask=np.zeros((1, 64, 64), dtype=np.float32),
+                target_rgb=np.ones((3, 64, 64), dtype=np.float32))
+            link = root / "linked.npz"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks are unavailable on this runner")
+            dataset = PairedGlyphDataset(self._manifest(root, {"file": "linked.npz", "authorization": True, "source_id": "s1"}))
+            with self.assertRaisesRegex(ValueError, "inside dataset"):
+                dataset[0]
+
     def test_loads_valid_arrays(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "pair.npz").parent.mkdir(exist_ok=True)
             np.savez_compressed(root / "pair.npz",
                 style_rgb=np.zeros((3, 64, 64), dtype=np.float32),
                 glyph_mask=np.zeros((1, 64, 64), dtype=np.float32),
