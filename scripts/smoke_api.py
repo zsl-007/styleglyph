@@ -6,11 +6,9 @@ Run from the repository root with base requirements installed:
 import sys
 import unittest
 
-from tests.test_api import ApiIntegrationTests
-
 
 def main() -> int:
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(ApiIntegrationTests)
+    suite = unittest.defaultTestLoader.discover("tests", pattern="test_api.py")
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 

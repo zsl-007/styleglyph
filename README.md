@@ -34,6 +34,8 @@ The visible-mark detector is heuristic, not proof of authenticity. SHA-256 recor
 
 Synthetic regression tests cover feature extraction, glyph structure, visible marking, audit rejection, preview diagnostics and synthetic dataset generation. They do not replace acceptance testing on representative authorized design assets.
 
+For the focused API integration smoke suite, run `python -m scripts.smoke_api`. It checks upload validation, API behavior, marked output/audit pairing and cleanup of its own test artifacts. See [docs/API_SMOKE.md](docs/API_SMOKE.md).
+
 ## Deployment notes
 
 The included `Dockerfile` builds the base web application and its non-PyTorch dependencies. It does not bundle PyTorch, CUDA, a trained checkpoint, fonts, or user datasets. For neural generation, install a PyTorch wheel that matches the target host/driver using the official PyTorch installation selector, then set `STYLEGLYPH_CHECKPOINT` to a locally trained checkpoint. The application is offline at inference time; package installation and model/data preparation must be staged beforehand. `/api/health` reports runtime, PyTorch availability, checkpoint availability, and whether the neural path is ready. A successful health response alone does not mean model quality has been accepted.
