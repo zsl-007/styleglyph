@@ -69,8 +69,8 @@ def _render_pair(text: str, reference: str, font_path: str, size: int,
 
 def generate_dataset(output_dir: str | Path, font_paths: list[str], count: int = 256,
                      size: int = 128, seed: int = 1234) -> Path:
-    if count < 1 or size < 64:
-        raise ValueError("count must be positive and size must be at least 64")
+    if count < 1 or size < 64 or size % 4:
+        raise ValueError("count must be positive and size must be at least 64 and divisible by 4")
     if not font_paths:
         raise ValueError("at least one local font path is required")
     fonts = [str(Path(p).resolve()) for p in font_paths]

@@ -5,11 +5,21 @@ import numpy as np
 from PIL import ImageFont
 from ml.synthetic_data import generate_dataset
 
+def find_test_font():
+    candidates = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+        Path(ImageFont.__file__).parent / "fonts" / "DejaVuSans.ttf",
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/segoeui.ttf"),
+    ]
+    return next((path for path in candidates if path.is_file()), None)
+
 class SyntheticDataTests(unittest.TestCase):
     def test_generates_authorized_manifest_and_aligned_arrays(self):
-        font_path = Path(ImageFont.__file__).parent / "fonts" / "DejaVuSans.ttf"
-        if not font_path.is_file():
-            self.skipTest("Pillow bundled DejaVuSans font is unavailable")
+        font_path = find_test_font()
+        if font_path is None:
+            self.skipTest("No test font is installed on this runner")
         with tempfile.TemporaryDirectory() as tmp:
             manifest = generate_dataset(tmp, [str(font_path)], count=2, size=64, seed=7)
             rows = [__import__("json").loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
@@ -25,6 +35,11 @@ class SyntheticDataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(FileNotFoundError):
                 generate_dataset(tmp, [str(Path(tmp) / "missing.ttf")], count=1)
+
+    def test_rejects_size_not_divisible_by_four(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                generate_dataset(tmp, ["unused.ttf"], count=1, size=65)
 
 if __name__ == "__main__":
     unittest.main()

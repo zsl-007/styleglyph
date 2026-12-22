@@ -10,12 +10,22 @@ try:
 except ImportError:
     torch=None
 
+def find_test_font():
+    candidates = [
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+        Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"),
+        Path(ImageFont.__file__).parent / "fonts" / "DejaVuSans.ttf",
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/segoeui.ttf"),
+    ]
+    return next((path for path in candidates if path.is_file()), None)
+
 @unittest.skipIf(torch is None,"optional PyTorch dependency is not installed")
 class ConditionalPipelineTests(unittest.TestCase):
     def test_synthetic_train_checkpoint_and_offline_inference(self):
-        font_path=Path(ImageFont.__file__).parent/"fonts"/"DejaVuSans.ttf"
-        if not font_path.is_file():
-            self.skipTest("Pillow bundled DejaVuSans font is unavailable")
+        font_path=find_test_font()
+        if font_path is None:
+            self.skipTest("No test font is installed on this runner")
         with tempfile.TemporaryDirectory() as tmp:
             manifest=generate_dataset(Path(tmp)/"data",[str(font_path)],count=5,size=64,seed=11)
             checkpoint=train(str(manifest),str(Path(tmp)/"model.pt"),epochs=1,batch_size=2,device="cpu")
