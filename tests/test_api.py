@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import os
+import tempfile
+import app as app_module
 
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
@@ -81,6 +83,19 @@ class ApiIntegrationTests(unittest.TestCase):
                                         data={"target_text": "A", "size": 128})
         self.assertEqual(response.status_code, 503)
         self.assertIn("checkpoint", response.json()["detail"].lower())
+
+    def test_preview_artifact_failure_removes_orphan_image_and_audit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "preview_sample.png"
+            audit = Path(directory) / "preview_audit.json"
+            image = Image.new("RGBA", (80, 80), "white")
+            with patch.object(app_module, "write_audit_record", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    app_module.save_preview_artifacts(image, output, audit,
+                        source_sha256="0" * 64, operation="test_preview",
+                        metadata={"test": True})
+            self.assertFalse(output.exists())
+            self.assertFalse(audit.exists())
 
     def test_edit_export_is_marked_and_audited(self):
         response = self.client.post("/api/edit", files=self.upload(),

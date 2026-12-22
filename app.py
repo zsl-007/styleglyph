@@ -27,6 +27,17 @@ def find_font()->str:
         if candidate and Path(candidate).is_file(): return candidate
     raise HTTPException(status_code=503,detail="No supported font found. Set FONT_PATH or add the bundled font file.")
 
+def save_preview_artifacts(marked: Image.Image, output_path: Path, audit_path: Path, *, source_sha256: str, operation: str, metadata: dict[str, Any]):
+    """Persist a marked preview and its audit as one failure-cleaned unit."""
+    try:
+        marked.save(output_path, format="PNG")
+        write_audit_record(audit_path, source_sha256=source_sha256,
+                           output_path=output_path, operation=operation, metadata=metadata)
+    except Exception:
+        output_path.unlink(missing_ok=True)
+        audit_path.unlink(missing_ok=True)
+        raise
+
 def validate_box(image:Image.Image,x:int,y:int,w:int,h:int):
     if w<3 or h<3: raise HTTPException(status_code=422,detail="Selection must be at least 3x3 pixels.")
     if x<0 or y<0 or x+w>image.width or y+h>image.height: raise HTTPException(status_code=422,detail="Selection is outside the image.")
@@ -115,8 +126,7 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     evaluation=compare_style_features(style,candidate_style)
     marked=stamp_sample(preview,avoid_box=(x,y,w,h))
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
-    marked.save(output_path,format="PNG")
-    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),output_path=output_path,operation="marked_design_preview",metadata={"target_text":text,"selection":{"x":x,"y":y,"width":w,"height":h},"font_file_sha256":sha256_file(font_path),"pipeline":"pillow_text_plus_opencv_inpaint"})
+    save_preview_artifacts(marked, output_path, audit_path, source_sha256=hashlib.sha256(raw).hexdigest(), operation="marked_design_preview", metadata={"target_text":text,"selection":{"x":x,"y":y,"width":w,"height":h},"font_file_sha256":sha256_file(font_path),"pipeline":"pillow_text_plus_opencv_inpaint"})
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,"audit_url":"/static/outputs/"+audit_path.name,"sample_marked":True,"style":style.to_dict(),"evaluation":evaluation,"layout":{"font_size":fit.font_size,"horizontal_scale":round(fit.horizontal_scale,3),"measured_width":round(fit.measured_width,1),"measured_height":round(fit.measured_height,1)},"note":"Preview includes a visible sample mark and an audit record."})
 
 
@@ -177,10 +187,9 @@ async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size
     uid=uuid.uuid4().hex[:12]
     output_path=OUTPUTS/(uid+"_generated_sample.png")
     audit_path=OUTPUTS/(uid+"_audit.json")
-    marked.save(output_path,format="PNG")
     selection={"x":x,"y":y,"width":w,"height":h} if all(v is not None for v in (x,y,w,h)) else None
-    write_audit_record(audit_path,source_sha256=hashlib.sha256(raw).hexdigest(),
-        output_path=output_path,operation="neural_marked_design_preview",metadata={"target_text":text,
+    save_preview_artifacts(marked, output_path, audit_path, source_sha256=hashlib.sha256(raw).hexdigest(),
+        operation="neural_marked_design_preview", metadata={"target_text":text,
         "output_size":size,"style_reference_selection":selection,"checkpoint_sha256":sha256_file(checkpoint),
         "font_file_sha256":sha256_file(font_path),"device":device,"model_schema":"styleglyph.checkpoint.v1"})
     return JSONResponse({"output_url":"/static/outputs/"+output_path.name,
