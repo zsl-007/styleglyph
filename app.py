@@ -3,6 +3,7 @@ import hashlib, io, os, uuid
 from pathlib import Path
 from typing import Any
 import numpy as np
+import cv2
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -80,7 +81,13 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
     if fit.horizontal_scale<0.999:
         scaled=layer.resize((max(1,int(w*fit.horizontal_scale)),h),Image.Resampling.LANCZOS)
         layer=Image.new("RGBA",(w,h),(0,0,0,0)); layer.alpha_composite(scaled,((w-scaled.width)//2,0))
-    preview=source.copy().convert("RGBA"); preview.alpha_composite(layer,(x,y))
+    # Repair the selected preview region before compositing the new sample text.
+    source_rgb=np.asarray(source)
+    mask=np.zeros(source_rgb.shape[:2],dtype=np.uint8)
+    mask[y:y+h,x:x+w]=255
+    repaired=cv2.inpaint(source_rgb,mask,3,cv2.INPAINT_TELEA)
+    preview=Image.fromarray(repaired).convert("RGBA")
+    preview.alpha_composite(layer,(x,y))
     marked=stamp_sample(preview)
     uid=uuid.uuid4().hex[:12]; output_path=OUTPUTS/(uid+"_sample.png"); audit_path=OUTPUTS/(uid+"_audit.json")
     marked.save(output_path,format="PNG")
