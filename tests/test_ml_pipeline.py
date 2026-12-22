@@ -54,6 +54,7 @@ class ConditionalPipelineTests(unittest.TestCase):
             ({"learning_rate": 0}, "learning_rate"),
             ({"learning_rate": float("nan")}, "learning_rate"),
             ({"base_channels": 7}, "base_channels"),
+            ({"base_channels": 264}, "base_channels"),
             ({"validation_fraction": 0.5}, "validation_fraction"),
         ]:
             with self.subTest(kwargs=kwargs):

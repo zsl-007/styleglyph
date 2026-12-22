@@ -59,8 +59,8 @@ def train(manifest, output, epochs=20, batch_size=8, learning_rate=2e-4, device=
         raise ValueError("epochs and batch_size must be positive")
     if not math.isfinite(learning_rate) or learning_rate <= 0:
         raise ValueError("learning_rate must be finite and positive")
-    if base_channels < 8 or base_channels % 8:
-        raise ValueError("base_channels must be a positive multiple of 8 and at least 8")
+    if base_channels < 8 or base_channels > 256 or base_channels % 8:
+        raise ValueError("base_channels must be a multiple of 8 between 8 and 256")
     if not 0 < validation_fraction < 0.5:
         raise ValueError("validation_fraction must be between 0 and 0.5")
     selected = ("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device

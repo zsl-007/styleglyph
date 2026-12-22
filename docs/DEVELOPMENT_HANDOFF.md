@@ -101,7 +101,7 @@ Completed and CI-verified at the baseline above:
 4. Base Docker build/health plus network-disabled offline CPU PyTorch image build/health.
 5. Dry-run-first preview retention utility and current operator/agent/release documentation.
 6. Dataset manifest tests are explicitly run in CPU ML CI; dataset and paired-CSV paths are confined to their declared roots.
-7. API artifact persistence cleans up preview files if audit creation fails.
+7. API artifact persistence cleans up preview files if audit creation fails. Checkpoint loading validates payload schema, model configuration (8–256 channels, divisible by 8), and tensor-only state dictionaries before model construction.
 
 Still required at deployment time:
 1. Run the API smoke suite on the actual operator workstation with the intended licensed font and environment.
