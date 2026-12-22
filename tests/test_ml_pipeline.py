@@ -60,6 +60,27 @@ class ConditionalPipelineTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     train("missing-manifest.jsonl", "unused.pt", **kwargs)
 
+    def test_checkpoint_loader_rejects_malformed_metadata_and_weights(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = [
+                ([], "payload must be a dictionary"),
+                ({"schema": "wrong"}, "Unsupported checkpoint schema"),
+                ({"schema": "styleglyph.checkpoint.v1", "model_config": []},
+                 "model_config must be a dictionary"),
+                ({"schema": "styleglyph.checkpoint.v1",
+                  "model_config": {"base_channels": 7}, "model": {"x": torch.tensor(1)}},
+                 "base_channels"),
+                ({"schema": "styleglyph.checkpoint.v1",
+                  "model_config": {"base_channels": 8}, "model": []},
+                 "state dictionary"),
+            ]
+            for index, (payload, message) in enumerate(cases):
+                with self.subTest(index=index):
+                    path = Path(tmp) / f"invalid-{index}.pt"
+                    torch.save(payload, path)
+                    with self.assertRaisesRegex(ValueError, message):
+                        load_generator(path, device="cpu")
+
     def test_benchmark_rejects_invalid_parameters_before_loading_checkpoint(self):
         with self.assertRaisesRegex(ValueError,"iterations must be positive"):
             benchmark("not-needed.pt",iterations=0)
