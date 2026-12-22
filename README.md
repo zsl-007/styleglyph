@@ -57,8 +57,12 @@ Transfer the built image with `docker save` / `docker load` and transfer the loc
 
 For a CPU-only host, prepare CPU PyTorch wheels and omit `--gpus all`. Keep the model checkpoint and licensed fonts mounted read-only where possible; preserve the output directory so marked previews and audit records remain available. A successful container health check verifies service liveness only, not model quality or GPU performance.
 
-## Release acceptance
+## Output retention
 
-See [docs/RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md) for the automated-check matrix, offline deployment steps, target-GPU smoke test, model-quality gates, security constraints, and a release acceptance record template.
+See [docs/OUTPUT_RETENTION.md](docs/OUTPUT_RETENTION.md) for the dry-run-first retention command. Audit JSON records are never deleted by that helper.
+
+## Agent handoff and release acceptance
+
+Start with [AGENTS.md](AGENTS.md) and [docs/DEVELOPMENT_HANDOFF.md](docs/DEVELOPMENT_HANDOFF.md) when continuing development. See [docs/RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md) for the automated-check matrix, offline deployment steps, target-GPU smoke test, model-quality gates, security constraints, and release acceptance record template.
 
 **Security:** the current web app does not implement user authentication. Keep it on a trusted local network or behind an authenticated TLS reverse proxy; do not expose it directly to the public internet. Preserve the visible SAMPLE mark and audit JSON.

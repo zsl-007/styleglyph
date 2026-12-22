@@ -1,6 +1,6 @@
 # Development handoff
 
-Last verified baseline: `a200859e1a25a9bdcebe872e14423c764cc4fd7c` on `feature/conditional-generation`.
+Last verified baseline: `100166efe096f01a0cd2e21c2c8bafe15481b675` on `feature/conditional-generation`.
 This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
 
 ## 1. Product scope and current truth
@@ -13,16 +13,15 @@ Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This p
 
 ## 2. Verified baseline
 
-At commit `a200859e1a25a9bdcebe872e14423c764cc4fd7c`:
+At commit `100166efe096f01a0cd2e21c2c8bafe15481b675`:
 
-- GitHub Actions `tests` run `50984089856`: completed, success.
-- `optional-ml-smoke` run `50984089818`: completed, success.
-- `container-smoke` run `50984089644`: completed, success.
-- The test suite covers API/provenance, image feature and glyph structure helpers, dataset preparation, model shape, synthetic data and ML train/evaluate/inference integration.
+- GitHub Actions `tests` run `50984598304`: completed, success.
+- `optional-ml-smoke` run `50984598189`: completed, success.
+- `container-smoke` run `50984598125`: pending at the time this handoff was updated; re-check the run before relying on container acceptance.
+- Earlier baseline `a200859e` had all three workflows green.
 - The ML evaluation path records training-manifest provenance and rejects evaluation manifests that reuse training source IDs.
-- The offline container workflow builds with networking disabled from a staged CPU wheelhouse and checks service health/non-root execution.
 
-These are CI results, not target GPU or real-design quality acceptance. Re-check the current branch and latest workflow runs before relying on this snapshot.
+These are CI results, not target GPU or real-design quality acceptance.
 
 ## 3. Repository map
 
@@ -40,12 +39,11 @@ These are CI results, not target GPU or real-design quality acceptance. Re-check
 - `ml/inference.py`: local checkpoint loading and rendering.
 - `ml/evaluate.py`: independent held-out evaluation with provenance/leakage checks.
 - `ml/benchmark.py`: latency/throughput and CUDA peak allocated-memory benchmark.
+- `scripts/cleanup_outputs.py`: dry-run-first retention cleanup for generated PNG previews; audit JSON is retained.
 - `tests/`: API, provenance, processing, data and model regression tests.
 - `.github/workflows/tests.yml`: Python test matrix.
 - `.github/workflows/ml-smoke.yml`: optional CPU PyTorch smoke workflow.
 - `.github/workflows/container-smoke.yml`: base and offline container checks.
-- `Dockerfile`: base web application image.
-- `Dockerfile.offline`: wheelhouse-based offline image.
 
 ## 4. Local development and verification
 
@@ -64,14 +62,14 @@ python -m pip install -r ml-requirements.txt
 python -m unittest tests.test_ml_model tests.test_ml_pipeline tests.test_dataset tests.test_prepare_pairs tests.test_synthetic_data -v
 ```
 
-Synthetic CPU smoke example (small run):
+Output retention is operator-run and defaults to dry-run:
 
 ```bash
-python -m ml.synthetic_data --output data/synthetic --font <licensed-font-path> --count 32 --size 64
-python -m ml.train --manifest data/synthetic/manifest.jsonl --output checkpoints/smoke.pt --epochs 1 --batch-size 2 --base-channels 8 --device cpu
+python -m scripts.cleanup_outputs --output-dir static/outputs --retention-days 30
+python -m scripts.cleanup_outputs --output-dir static/outputs --retention-days 30 --apply
 ```
 
-Do not commit generated `data/`, `checkpoints/`, `wheelhouse/`, uploads, or output artifacts. Check `.gitignore` before adding new generated paths.
+Do not commit generated `data/`, `checkpoints/`, `wheelhouse/`, uploads, or output artifacts.
 
 ## 5. Runtime configuration and deployment facts
 
@@ -82,17 +80,17 @@ Do not commit generated `data/`, `checkpoints/`, `wheelhouse/`, uploads, or outp
 - `Dockerfile.offline` requires a wheelhouse compatible with the target Linux/Python and CPU-or-CUDA variant, plus the base `python:3.11-slim` image already present in the local Docker cache.
 - Keep checkpoints and source datasets outside the source tree. The web app has no built-in authentication; use only on a trusted local network or behind an authenticated TLS reverse proxy.
 
-See `README.md`, `ml/README.md`, and `docs/RELEASE_ACCEPTANCE.md` for full commands and deployment details.
+See `README.md`, `ml/README.md`, `docs/OUTPUT_RETENTION.md`, and `docs/RELEASE_ACCEPTANCE.md` for full commands and deployment details.
 
 ## 6. Prioritized backlog
 
 ### P0 — finish software/release engineering without external data
 
 1. Re-check all CI workflows on the current HEAD after each code batch.
-2. Review API input validation, upload size/type limits, path handling, exception responses and generated-file lifecycle. Add regression tests for any fixes.
-3. Define and implement a conservative retention/cleanup policy for uploaded source files and generated previews/audit files; never delete audit evidence as a side effect of ordinary cleanup.
+2. Review API input validation, upload size/type limits, path handling, exception responses and generated-file lifecycle.
+3. Retention utility is implemented and tested; deployment owners must choose and schedule an appropriate retention period.
 4. Add a reproducible end-to-end local smoke script that starts the app, checks health, exercises a clearly marked preview/generation-ready failure path, and verifies output/audit pairing without needing a trained checkpoint.
-5. Review docs and sample environment configuration against the actual code. Keep a changelog or dated release note for externally visible changes.
+5. Review docs and sample environment configuration against the actual code. Keep a changelog for externally visible changes.
 6. Keep the agent handoff, acceptance matrix and known limitations current.
 
 ### P1 — needs owner-provided authorized assets
