@@ -56,3 +56,9 @@ Transfer the built image with `docker save` / `docker load` and transfer the loc
     docker run --rm --gpus all -p 8000:8000 -e STYLEGLYPH_CHECKPOINT=/models/styleglyph.pt -v ./checkpoints:/models:ro -v ./static/outputs:/app/static/outputs styleglyph:offline
 
 For a CPU-only host, prepare CPU PyTorch wheels and omit `--gpus all`. Keep the model checkpoint and licensed fonts mounted read-only where possible; preserve the output directory so marked previews and audit records remain available. A successful container health check verifies service liveness only, not model quality or GPU performance.
+
+## Release acceptance
+
+See [docs/RELEASE_ACCEPTANCE.md](docs/RELEASE_ACCEPTANCE.md) for the automated-check matrix, offline deployment steps, target-GPU smoke test, model-quality gates, security constraints, and a release acceptance record template.
+
+**Security:** the current web app does not implement user authentication. Keep it on a trusted local network or behind an authenticated TLS reverse proxy; do not expose it directly to the public internet. Preserve the visible SAMPLE mark and audit JSON.
