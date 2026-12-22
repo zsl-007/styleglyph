@@ -107,7 +107,8 @@ async def api_edit(image:UploadFile=File(...),x:int=Form(...),y:int=Form(...),w:
 
 
 @app.post("/api/generate")
-async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size:int=Form(128)):
+async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size:int=Form(128),
+                      x:int|None=Form(None),y:int|None=Form(None),w:int|None=Form(None),h:int|None=Form(None)):
     """Run an optional local checkpoint and always return a marked/audited sample."""
     text=target_text.strip()
     if not text or len(text)>32:
@@ -121,6 +122,14 @@ async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size
     if not checkpoint.is_file():
         raise HTTPException(status_code=503,detail="Configured model checkpoint does not exist.")
     source,raw=await read_image(image)
+    coords=(x,y,w,h)
+    if any(value is not None for value in coords):
+        if any(value is None for value in coords):
+            raise HTTPException(status_code=422,detail="Provide x, y, w and h together for a style-reference selection.")
+        x,y,w,h=validate_box(source,x,y,w,h)
+        style_source=source.crop((x,y,x+w,y+h))
+    else:
+        style_source=source
     font_path=find_font()
     try:
         fit=measure_text_fit(text,font_path,size,size)
@@ -141,7 +150,7 @@ async def api_generate(image:UploadFile=File(...),target_text:str=Form(...),size
         from ml.inference import load_generator,render
         device="cuda" if torch.cuda.is_available() else "cpu"
         generator=load_generator(checkpoint,device=device)
-        style_array=np.asarray(source.resize((size,size),Image.Resampling.LANCZOS),dtype=np.float32)/255.0
+        style_array=np.asarray(style_source.resize((size,size),Image.Resampling.LANCZOS),dtype=np.float32)/255.0
         mask_array=np.asarray(glyph,dtype=np.float32)/255.0
         style_tensor=torch.from_numpy(np.transpose(style_array,(2,0,1))).unsqueeze(0).to(device)
         mask_tensor=torch.from_numpy(mask_array[None,None,:,:]).to(device)
@@ -193,7 +202,7 @@ async function post(url,fd){const r=await fetch(url,{method:'POST',body:fd});con
 analyzeBtn.onclick=async()=>{if(!box)return;styleBox.textContent='分析中…';try{const d=await post('/api/analyze',imageForm());styleBox.textContent=JSON.stringify(d,null,2);}catch(e){styleBox.textContent='分析失败：'+e.message;}};
 layoutBtn.onclick=async()=>{if(!box)return;fitBox.textContent='测量中…';const fd=new FormData();fd.append('text',document.getElementById('newText').value);fd.append('box_width',box.w);fd.append('box_height',box.h);try{const d=await post('/api/layout',fd);fitBox.textContent=JSON.stringify(d,null,2);}catch(e){fitBox.textContent='测量失败：'+e.message;}};
 previewBtn.onclick=async()=>{if(!box)return;const result=document.getElementById('result');result.textContent='生成样稿中…';try{const fd=imageForm();fd.append('new_text',document.getElementById('newText').value);const d=await post('/api/edit',fd);result.innerHTML='<p><b>已添加样稿标识。</b></p><img class="result" src="'+d.output_url+'"/><p><a href="'+d.audit_url+'" target="_blank" rel="noopener">查看审计记录</a></p><pre>'+JSON.stringify({style:d.style,evaluation:d.evaluation,layout:d.layout},null,2)+'</pre>';}catch(e){result.textContent='生成失败：'+e.message;}};
-generateBtn.onclick=async()=>{if(!fileInput.files[0])return;const result=document.getElementById('result');result.textContent='调用本地实验模型…';generateBtn.disabled=true;try{const fd=new FormData();fd.append('image',fileInput.files[0]);fd.append('target_text',document.getElementById('targetText').value);fd.append('size',document.getElementById('generationSize').value);const d=await post('/api/generate',fd);result.innerHTML='<p><b>实验样稿已生成，保留 SAMPLE 标识。</b></p><img class="result" src="'+d.output_url+'"/><p><a href="'+d.audit_url+'" target="_blank" rel="noopener">查看审计记录</a></p><pre>'+JSON.stringify({model:d.model,device:d.device,note:d.note},null,2)+'</pre>';}catch(e){result.textContent='生成失败：'+e.message;}finally{generateBtn.disabled=false;}};
+generateBtn.onclick=async()=>{if(!fileInput.files[0])return;const result=document.getElementById('result');result.textContent='调用本地实验模型…';generateBtn.disabled=true;try{const fd=new FormData();fd.append('image',fileInput.files[0]);fd.append('target_text',document.getElementById('targetText').value);fd.append('size',document.getElementById('generationSize').value);if(box){fd.append('x',box.x);fd.append('y',box.y);fd.append('w',box.w);fd.append('h',box.h);}const d=await post('/api/generate',fd);result.innerHTML='<p><b>实验样稿已生成，保留 SAMPLE 标识。</b></p><img class="result" src="'+d.output_url+'"/><p><a href="'+d.audit_url+'" target="_blank" rel="noopener">查看审计记录</a></p><pre>'+JSON.stringify({model:d.model,device:d.device,note:d.note},null,2)+'</pre>';}catch(e){result.textContent='生成失败：'+e.message;}finally{generateBtn.disabled=false;}};
 </script></body></html>"""
 
 if __name__=="__main__":

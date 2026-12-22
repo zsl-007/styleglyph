@@ -1,7 +1,7 @@
 # Experimental conditional generator
 
 This optional module provides a trainable architecture and offline checkpoint loader.
-It contains **no pretrained weights** and is not connected to the web preview endpoint.
+It contains **no pretrained weights**. The web preview endpoint can load a local checkpoint and uses the selected image region as its style-reference crop when a region is selected; otherwise it uses the full uploaded image.
 Do not call it a trained or production-ready style-transfer system until an authorized
 dataset has been trained and held-out visual evaluation passes.
 
@@ -62,3 +62,7 @@ Keep a separate manifest that was not used for training and run:
 The report includes pixel MAE, foreground/background MAE and PSNR. These are diagnostic
 pixel metrics, not perceptual style similarity scores. Review generated samples visually
 on representative authorized designs before considering a model usable.
+
+## Web preview style reference
+
+In the web UI, upload an authorized design image and drag-select the region whose visual treatment should guide the experimental generator. The selected crop is resized to the model input size; the target glyph mask is rendered from the configured local font. If no region is selected, the full image is used. The output is a standalone marked sample crop, not a pixel-perfect in-place reconstruction. Keep the SAMPLE mark and audit record intact.

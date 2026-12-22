@@ -50,7 +50,7 @@ class ConditionalPipelineTests(unittest.TestCase):
             with patch.dict(os.environ,{"STYLEGLYPH_CHECKPOINT":str(checkpoint)}):
                 response=TestClient(app).post("/api/generate",
                     files={"image":("style.png",stream.getvalue(),"image/png")},
-                    data={"target_text":"A","size":128})
+                    data={"target_text":"A","size":128,"x":8,"y":8,"w":80,"h":80})
             self.assertEqual(response.status_code,200,response.text)
             self.assertTrue(response.json()["sample_marked"])
             audit_path=Path("static")/"outputs"/response.json()["audit_url"].split("/")[-1]

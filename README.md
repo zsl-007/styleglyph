@@ -8,7 +8,7 @@ StyleGlyph is an experimental tool for analyzing authorized design assets and cr
 - `POST /api/structure`: connected components, contour summary, bounding box, aspect ratios and projections.
 - `POST /api/layout`: measures text fit using a configured local font.
 - `POST /api/edit`: creates a design preview with a visible SAMPLE PREVIEW mark and SHA-256 audit JSON record. Diagnostics are pixel-level heuristics, not perceptual scores.
-- Optional `ml/` package: experimental reference-conditioned neural generator, synthetic paired-data generator, authorized manifest loader, training CLI and offline checkpoint inference loader. No pretrained weights are included. The web UI exposes a separate experimental generation control; it calls `POST /api/generate` and always stamps/audits the result.
+- Optional `ml/` package: experimental reference-conditioned neural generator, synthetic paired-data generator, authorized manifest loader, training CLI and offline checkpoint inference loader. No pretrained weights are included. The web UI exposes a separate experimental generation control; when a region is selected it sends that crop as the style reference to `POST /api/generate`, otherwise it uses the full image. The endpoint always stamps/audits the standalone sample output.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ Open http://127.0.0.1:8000. Set `FONT_PATH` to a local font file if needed. CPU 
 
 See [ml/README.md](ml/README.md). Generate synthetic training data from local licensed fonts with `python -m ml.synthetic_data --font <font-file> --count 512`. Install PyTorch using `ml-requirements.txt`, then train and load local checkpoints offline.
 
-This is an experimental architecture and training pipeline, not a trained product model. Generate data, train a checkpoint, set `STYLEGLYPH_CHECKPOINT` to its local path, and call `POST /api/generate` with an image, target_text and size (128 or 256). The route returns only a visibly marked and audited sample. A representative authorized dataset, held-out visual evaluation and GPU inference profiling are still required before model-based generation can be considered production-ready. The `/api/edit` endpoint remains the marked Pillow preview path.
+This is an experimental architecture and training pipeline, not a trained product model. Generate data, train a checkpoint, set `STYLEGLYPH_CHECKPOINT` to its local path, and call `POST /api/generate` with an image, target_text and size (128 or 256); optionally provide x/y/w/h for a selected style-reference region. The route returns only a visibly marked and audited sample. A representative authorized dataset, held-out visual evaluation and GPU inference profiling are still required before model-based generation can be considered production-ready. The `/api/edit` endpoint remains the marked Pillow preview path.
 
 ## Limitations and intended use
 
