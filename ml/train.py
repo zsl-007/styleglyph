@@ -5,6 +5,8 @@ import hashlib
 import json
 import math
 import random
+import os
+import tempfile
 from pathlib import Path
 import torch
 from torch.utils.data import DataLoader, Subset
@@ -18,6 +20,34 @@ def _sha256(path):
         for chunk in iter(lambda:stream.read(1024*1024),b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _temporary_path(destination):
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix='.' + destination.name + '.', suffix='.tmp', dir=str(destination.parent))
+    os.close(descriptor)
+    return Path(temporary)
+
+
+def _atomic_torch_save(payload, destination):
+    destination = Path(destination)
+    temporary = _temporary_path(destination)
+    try:
+        torch.save(payload, temporary)
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _atomic_write_text(content, destination):
+    destination = Path(destination)
+    temporary = _temporary_path(destination)
+    try:
+        temporary.write_text(content, encoding='utf-8')
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def grouped_split_indices(records, validation_fraction=0.1, seed=2026):
@@ -110,13 +140,15 @@ def train(manifest, output, epochs=20, batch_size=8, learning_rate=2e-4, device=
                 "best_validation_loss": best_val,
                 "training_manifest_sha256": manifest_hash,
                 "training_source_ids": source_ids}
-    torch.save({"schema": "styleglyph.checkpoint.v1", "model": model.state_dict(),
-                "model_config": {"base_channels": base_channels}, "training": training,
-                "status": "trained_experimental_checkpoint"}, destination)
+    checkpoint_payload = {"schema": "styleglyph.checkpoint.v1", "model": model.state_dict(),
+                          "model_config": {"base_channels": base_channels}, "training": training,
+                          "status": "trained_experimental_checkpoint"}
+    _atomic_torch_save(checkpoint_payload, destination)
     report = {"schema": "styleglyph.training-report.v1", "checkpoint": destination.name,
               **training,
               "warning": "Validation is source-group held out, but synthetic validation loss is not evidence of real-world style-transfer quality."}
-    destination.with_suffix(destination.suffix + ".json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report_path = destination.with_suffix(destination.suffix + ".json")
+    _atomic_write_text(json.dumps(report, indent=2) + "\n", report_path)
     return destination
 
 

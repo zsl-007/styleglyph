@@ -61,6 +61,26 @@ class ConditionalPipelineTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     train("missing-manifest.jsonl", "unused.pt", **kwargs)
 
+
+    def test_atomic_checkpoint_save_preserves_previous_file_on_failure(self):
+        from ml.train import _atomic_torch_save, _atomic_write_text
+        with tempfile.TemporaryDirectory() as tmp:
+            checkpoint = Path(tmp) / 'model.pt'
+            checkpoint.write_bytes(b'previous-checkpoint')
+            with patch('ml.train.torch.save', side_effect=OSError('disk full')):
+                with self.assertRaisesRegex(OSError, 'disk full'):
+                    _atomic_torch_save({'model': {}}, checkpoint)
+            self.assertEqual(checkpoint.read_bytes(), b'previous-checkpoint')
+            self.assertEqual(list(Path(tmp).iterdir()), [checkpoint])
+
+            report = Path(tmp) / 'model.pt.json'
+            report.write_text('previous-report', encoding='utf-8')
+            with patch.object(Path, 'write_text', side_effect=OSError('disk full')):
+                with self.assertRaisesRegex(OSError, 'disk full'):
+                    _atomic_write_text('new-report', report)
+            self.assertEqual(report.read_text(encoding='utf-8'), 'previous-report')
+            self.assertEqual(set(Path(tmp).iterdir()), {checkpoint, report})
+
     def test_checkpoint_loader_rejects_malformed_metadata_and_weights(self):
         with tempfile.TemporaryDirectory() as tmp:
             cases = [
