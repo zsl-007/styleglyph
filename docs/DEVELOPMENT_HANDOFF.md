@@ -1,6 +1,6 @@
 # Development handoff
 
-Last fully verified code baseline: `a50e082abeff079a503934e744be8fb06770cc5c` on `feature/conditional-generation` (2026-12-22). All three workflows for this exact commit completed successfully.
+Last fully verified code baseline: `feed2d3057fea970c978d2a469b3d919fc747739` on `feature/conditional-generation` (2026-12-22). All three workflows for this exact commit completed successfully.
 This file is a handoff snapshot. Update the verified commit, CI evidence, and backlog after each meaningful batch; do not treat old run IDs as evidence for newer commits.
 
 ## 1. Product scope and current truth
@@ -13,11 +13,14 @@ Keep the visible SAMPLE PREVIEW mark and corresponding JSON audit record. This p
 
 ## 2. Verified baseline
 
-At commit `a50e082abeff079a503934e744be8fb06770cc5c`:
+At commit `feed2d3057fea970c978d2a469b3d919fc747739`:
 
-- GitHub Actions `tests` run `50994034769`: completed, success (Python 3.11 and 3.12; full unittest suite and documented API smoke command).
-- `optional-ml-smoke` run `50994034570`: completed, success (CPU PyTorch conditional model/training pipeline smoke and explicit `tests/test_dataset.py` manifest validation suite).
-- `container-smoke` run `50994034525`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health; both jobs succeeded).
+- GitHub Actions `tests` run `50997699521`: completed, success (Python 3.11 and 3.12; module compilation, full unittest suite and documented API smoke command).
+- `optional-ml-smoke` run `50997699656`: completed, success (CPU PyTorch conditional model/training pipeline smoke and explicit dataset manifest validation suite).
+- `container-smoke` run `50997699512`: completed, success (base Docker build/health and network-disabled offline CPU PyTorch image build/health; both jobs succeeded).
+- Training checkpoints and JSON reports are written through same-directory temporary files and atomically replaced; failure-path tests verify previous artifacts remain intact and temporary files are cleaned.
+- Audit JSON records are atomically replaced; failure-path regression coverage verifies the previous record remains intact and temporary files are cleaned.
+- Audit JSON newline serialization was corrected and the complete workflow set above passed on this exact commit.
 - Checkpoint loading validates the `styleglyph.checkpoint.v1` schema, model configuration and tensor-only state dictionary; training and inference both enforce `base_channels` 8–256 in multiples of 8.
 - API validation covers upload type/size, generation parameter validation, missing checkpoint behavior, marked output/audit pairing and cleanup of its own test artifacts.
 - Preview image and audit creation now use a shared failure-cleanup helper: if audit creation fails, the just-written preview and partial audit are removed. Regression coverage is in `tests/test_api.py`.

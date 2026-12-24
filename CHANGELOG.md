@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — verified handoff update
+
+- Verified latest branch baseline `feed2d3057fea970c978d2a469b3d919fc747739`: Python 3.11/3.12 tests and API smoke (`50997699521`), CPU ML/model and dataset validation (`50997699656`), and base/offline network-disabled Docker checks (`50997699512`) all passed.
+- Training checkpoints and reports now use atomic replacement; regression tests cover failed writes, preservation of previous files, and temporary-file cleanup.
+- Audit JSON records now use atomic replacement; regression tests cover failure preservation and temporary-file cleanup. Corrected audit JSON newline serialization.
+- Updated release acceptance and development handoff evidence to the exact verified commit. Real-asset model quality, 16 GB target-GPU profiling, and deployment authentication remain separate acceptance gates.
+
 ## Unreleased — reliability and validation hardening
 
 - Verified latest code baseline `a50e082abeff079a503934e744be8fb06770cc5c`: Python 3.11/3.12 tests/API smoke (`50994034769`), CPU ML/model and dataset validation (`50994034570`), and base/offline network-disabled Docker checks (`50994034525`) all passed.

@@ -10,13 +10,13 @@ The current automated checks cover Python 3.11/3.12 unit tests, CPU model/traini
 
 ## Latest verified engineering baseline
 
-Commit `a50e082abeff079a503934e744be8fb06770cc5c` on `feature/conditional-generation` passed all required workflows on 2026-12-22:
+Commit `feed2d3057fea970c978d2a469b3d919fc747739` on `feature/conditional-generation` passed all required workflows on 2026-12-22:
 
-- Tests: [run 50994034769](https://github.com/zsl-007/styleglyph/actions/runs/50992123433) — Python 3.11 and 3.12 jobs succeeded.
-- Optional ML: [run 50994034570](https://github.com/zsl-007/styleglyph/actions/runs/50992123381) — CPU model/training smoke and dataset manifest validation succeeded.
-- Containers: [run 50994034525](https://github.com/zsl-007/styleglyph/actions/runs/50992123425) — base and network-disabled offline image build/health jobs succeeded.
+- Tests: [run 50997699521](https://github.com/zsl-007/styleglyph/actions/runs/50997699521) — Python 3.11 and 3.12 unit tests, module compilation, and documented API smoke command succeeded.
+- Optional ML: [run 50997699656](https://github.com/zsl-007/styleglyph/actions/runs/50997699656) — CPU conditional-model/training pipeline smoke and dataset manifest validation succeeded.
+- Containers: [run 50997699512](https://github.com/zsl-007/styleglyph/actions/runs/50997699512) — base Docker build/health and network-disabled offline CPU PyTorch image build/health succeeded.
 
-This commit also aligns training and inference `base_channels` bounds (8–256, multiples of 8) and validates checkpoint schema/configuration/state-dict payloads before loading. This is engineering-candidate evidence only; it does not replace real-asset model-quality review or target-GPU acceptance.
+The verified changes since the earlier baseline include atomic checkpoint and training-report replacement, atomic audit JSON replacement with failure-path regression coverage, and a correction to audit JSON newline serialization. This is engineering-candidate evidence only; it does not replace real-asset model-quality review or target-GPU acceptance.
 
 ## Automated checks
 
